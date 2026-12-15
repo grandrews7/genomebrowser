@@ -185,6 +185,24 @@ export function panelCounts(
   return facetCounts(document, facet, selectTracks(document, { ...query, facets }));
 }
 
+/**
+ * Row numbers by track id, built once per catalog.
+ *
+ * Shared links name tracks by id, and resolving twenty of them against 14,000
+ * rows by scanning would be 280,000 string comparisons for something a Map
+ * answers once.
+ */
+const indexesById = new WeakMap<CatalogDocument, Map<string, number>>();
+
+export function trackIndexById(document: CatalogDocument, trackId: string): number | undefined {
+  let index = indexesById.get(document);
+  if (index === undefined) {
+    index = new Map(document.columns.trackId.map((id, row) => [id, row]));
+    indexesById.set(document, index);
+  }
+  return index.get(trackId);
+}
+
 /** Materialises one row for display. */
 export function catalogTrack(document: CatalogDocument, index: number): CatalogTrack {
   if (!Number.isInteger(index) || index < 0 || index >= document.count) {

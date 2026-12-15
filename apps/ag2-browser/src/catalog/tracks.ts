@@ -7,6 +7,7 @@
  * resources, so the cost is paid once per track rather than once per pan.
  */
 import type { AnyTrackInstance } from "@weng-lab/genomebrowser";
+import { ccreBigBedModule } from "@weng-lab/genomebrowser-tracks/ccre";
 import { figWigModule } from "@weng-lab/genomebrowser-tracks/figwig";
 import { geneModule } from "@weng-lab/genomebrowser-tracks/gene";
 import { catalogTrack, trackUrl } from "./catalog";
@@ -34,6 +35,8 @@ export type BuildTracksOptions = {
   base: string;
   height: number;
   geneTrack?: { release: string; height: number };
+  /** ENCODE cCREs, drawn under the gene models. */
+  ccreTrack?: { url: string; height: number };
 };
 
 /**
@@ -64,6 +67,21 @@ export function buildTracks(
         ]
       : [];
 
+  const ccres: AnyTrackInstance[] = options.ccreTrack
+    ? [
+        ccreBigBedModule.create({
+          base: {
+            id: "ccres",
+            title: "ENCODE cCREs",
+            display: "dense",
+            height: options.ccreTrack.height,
+          },
+          source: "host",
+          config: { url: options.ccreTrack.url },
+        }),
+      ]
+    : [];
+
   const signals = selected.map((index) => {
     const track = catalogTrack(document, index);
     return figWigModule.create({
@@ -83,5 +101,5 @@ export function buildTracks(
     });
   });
 
-  return [...genes, ...signals];
+  return [...genes, ...ccres, ...signals];
 }

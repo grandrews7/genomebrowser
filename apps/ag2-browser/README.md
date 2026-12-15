@@ -45,6 +45,30 @@ facets, so filtering 14,000 rows is integer comparison and needs no memoising.
   in the bucket would be unreachable with nothing to signal that. With it, the
   catalog names exactly the 14,201 `.fw` objects the bucket holds.
 
+## Sharing a view
+
+The address bar carries the view, and **Share** copies it:
+
+```
+?region=chr12:6534517-6538374&tracks=human.CLO0013950.encode.ATACseq.paired.unstranded,…
+```
+
+Tracks are named by catalog id rather than row number: a row number is shorter
+but means something different after every catalog rebuild, so a link shared in
+March would open different tracks in April without appearing to fail. A track
+the catalog no longer holds is dropped and named, rather than silently missing.
+
+The URL is rewritten with `replaceState` as the region and selection change, so
+panning does not fill the back button.
+
+## ENCODE cCREs
+
+Shown under the gene models, from the files SCREEN serves
+(`https://downloads.wenglab.org/{GRCh38,mm10}-cCREs.DCC.bigBed`), with the
+classification colours and tooltip the `ccre` track module already provides.
+`CCRE_TRACK_URLS` in `src/config.ts` points at them; set an entry to undefined
+to leave the track out.
+
 ## Running it locally
 
 ```sh

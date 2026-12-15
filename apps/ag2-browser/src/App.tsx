@@ -6,6 +6,7 @@ import {
   type GenomicRegion,
 } from "@weng-lab/genomebrowser";
 import { bigWigModule } from "@weng-lab/genomebrowser-tracks/bigwig";
+import { ccreBigBedModule } from "@weng-lab/genomebrowser-tracks/ccre";
 import { figWigModule } from "@weng-lab/genomebrowser-tracks/figwig";
 import {
   geneModule,
@@ -15,12 +16,16 @@ import {
 import { useEffect, useRef, useState } from "react";
 import { APP_TITLE, LOGO_ALT, LOGO_URL } from "./branding";
 import { buildTracks } from "./catalog/tracks";
+import { catalogTrack, trackIndexById } from "./catalog/catalog";
 import { useCatalog } from "./catalog/useCatalog";
 import { TrackPicker } from "./components/TrackPicker";
 import { lookupSymbol, padRegion } from "./genes/lookup";
+import { parseViewState, viewUrl } from "./urlState";
 import {
   ASSEMBLIES,
   CATALOG_URL,
+  CCRE_TRACK_HEIGHT,
+  CCRE_TRACK_URLS,
   CORPUS_BASE,
   GENCODE_RELEASE,
   GENE_TRACK_HEIGHT,
@@ -70,6 +75,30 @@ const geneTrackOptions = SHOW_GENE_TRACK
   ? { release: GENCODE_RELEASE, height: GENE_TRACK_HEIGHT }
   : undefined;
 
+const ccreTrackUrl = CCRE_TRACK_URLS[ORGANISM];
+const ccreTrackOptions =
+  ccreTrackUrl === undefined ? undefined : { url: ccreTrackUrl, height: CCRE_TRACK_HEIGHT };
+
+/** The view the page was opened on, read once: later edits come from the app. */
+const openedWith = parseViewState(window.location.search);
+
+/**
+ * The opening region, falling back when a shared link carries nonsense.
+ *
+ * A link is typed, truncated and pasted by hand, so a bad region has to open
+ * the default view rather than stop the app from starting.
+ */
+function openingRegion(): GenomicRegion {
+  if (openedWith.region !== undefined) {
+    try {
+      return parseRegion(openedWith.region);
+    } catch {
+      // falls through to the configured opening view
+    }
+  }
+  return parseRegion(INITIAL_REGION);
+}
+
 /**
  * Stores are Zustand hooks and MUST be created once, outside of render.
  * Recreating them resets the region, the tracks and every in-flight request,
@@ -78,7 +107,7 @@ const geneTrackOptions = SHOW_GENE_TRACK
  */
 export const useBrowserStore = createBrowserStore({
   assembly,
-  region: parseRegion(INITIAL_REGION),
+  region: openingRegion(),
   marginWidth: MARGIN_WIDTH,
   trackWidth: 900,
 });
@@ -89,7 +118,7 @@ export const useBrowserStore = createBrowserStore({
  * instead without a second store.
  */
 export const useTrackStore = createTrackStore({
-  modules: [geneModule, figWigModule, bigWigModule],
+  modules: [geneModule, ccreBigBedModule, figWigModule, bigWigModule],
   tracks: [],
 });
 
@@ -104,6 +133,11 @@ const normalizeInput = (value: string) =>
     .replace(/\.\.+/g, "-")
     .trim();
 
+/** A region for a link: plain digits, since separators only encode as %2C. */
+function plainRegion(region: GenomicRegion) {
+  return `${region.chromosome}:${region.start}-${region.end}`;
+}
+
 function formatRegion(region: GenomicRegion) {
   return `${region.chromosome}:${region.start.toLocaleString("en-US")}-${region.end.toLocaleString("en-US")}`;
 }
@@ -116,10 +150,27 @@ export function App() {
 
   const catalog = useCatalog(CATALOG_URL);
   const [selected, setSelected] = useState<number[]>([]);
-  const [draft, setDraft] = useState(INITIAL_REGION);
+  const [draft, setDraft] = useState(() => formatRegion(openingRegion()));
   const [error, setError] = useState<string | null>(null);
   const [note, setNote] = useState<string | null>(null);
+  const [copied, setCopied] = useState(false);
   const [searching, setSearching] = useState(false);
+
+  /**
+   * Keeps the address bar showing the current view.
+   *
+   * `replaceState`, not `pushState`: a pan is not a page a person wants to go
+   * back through, and the browser's own back button should leave the app.
+   */
+  useEffect(() => {
+    if (catalog.status !== "ready") return;
+    const tracks = selected.map((index) => catalogTrack(catalog.document, index).trackId);
+    window.history.replaceState(
+      null,
+      "",
+      viewUrl(window.location.href, { region: plainRegion(region), tracks }),
+    );
+  }, [catalog, region, selected]);
 
   // The browser never measures its own parent - we have to tell it the width.
   useEffect(() => {
@@ -146,12 +197,45 @@ export function App() {
     const tracks = buildTracks(
       catalog.document,
       next,
-      { base: corpusBase, height: TRACK_HEIGHT, geneTrack: geneTrackOptions },
+      {
+        base: corpusBase,
+        height: TRACK_HEIGHT,
+        geneTrack: geneTrackOptions,
+        ccreTrack: ccreTrackOptions,
+      },
       geneDataset?.url,
     );
     const result = useTrackStore.getState().setTracks(tracks);
     setError(result.ok ? null : result.error);
   };
+
+  /**
+   * Applies the tracks a shared link named, once the catalog can resolve them.
+   *
+   * Runs when the catalog arrives rather than on mount, because ids mean
+   * nothing until it is loaded. A track the catalog no longer holds is dropped
+   * and reported: a link that half-works should say which half.
+   */
+  const applied = useRef(false);
+  useEffect(() => {
+    if (applied.current || catalog.status !== "ready" || openedWith.tracks.length === 0) return;
+    applied.current = true;
+    const rows: number[] = [];
+    const missing: string[] = [];
+    for (const trackId of openedWith.tracks) {
+      const row = trackIndexById(catalog.document, trackId);
+      if (row === undefined) missing.push(trackId);
+      else rows.push(row);
+    }
+    if (missing.length > 0) {
+      setError(
+        `${missing.length} track${missing.length === 1 ? "" : "s"} in this link ${
+          missing.length === 1 ? "is" : "are"
+        } not in the catalog: ${missing.slice(0, 3).join(", ")}${missing.length > 3 ? ", …" : ""}`,
+      );
+    }
+    applySelection(rows.slice(0, MAX_SELECTED_TRACKS));
+  }, [catalog, applySelection]);
 
   const toggleTrack = (index: number) => {
     applySelection(
@@ -212,6 +296,25 @@ export function App() {
     }
   };
 
+  /**
+   * Puts the current view on the clipboard.
+   *
+   * The address bar already holds it, so this only saves a person selecting it;
+   * where the clipboard is refused - an insecure origin, or a browser asking
+   * for permission - the link is shown to copy by hand instead.
+   */
+  const copyLink = async () => {
+    const link = window.location.href;
+    try {
+      await navigator.clipboard.writeText(link);
+      setCopied(true);
+      setNote(null);
+      window.setTimeout(() => setCopied(false), 2000);
+    } catch {
+      setNote(link);
+    }
+  };
+
   const pan = (fraction: number) => {
     const span = region.end - region.start;
     const shift = Math.round(span * fraction);
@@ -253,6 +356,12 @@ export function App() {
           </button>
           <button onClick={() => pan(0.5)} title="Pan right">
             &rarr;
+          </button>
+          <button
+            onClick={() => void copyLink()}
+            title="Copy a link to this view: the region and the selected tracks"
+          >
+            {copied ? "Copied" : "Share"}
           </button>
         </div>
         <p className="readout">

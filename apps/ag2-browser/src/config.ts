@@ -45,6 +45,20 @@ export const ASSEMBLIES: Record<Organism, AssemblyDefinition> = {
   mouse: mm10,
 };
 
+/**
+ * ENCODE candidate cis-regulatory elements, as SCREEN serves them.
+ *
+ * Keyed by the assembly name the files use, which is not the browser's
+ * assembly id: human cCREs are `GRCh38-cCREs.DCC.bigBed` while the store's
+ * assembly is `hg38`. Set an entry to undefined to leave the track out.
+ */
+export const CCRE_TRACK_URLS: Record<Organism, string | undefined> = {
+  human: "https://downloads.wenglab.org/GRCh38-cCREs.DCC.bigBed",
+  mouse: "https://downloads.wenglab.org/mm10-cCREs.DCC.bigBed",
+};
+
+export const CCRE_TRACK_HEIGHT = 20;
+
 /** Opening view. Format: "chr:start-end". */
 export const INITIAL_REGION = "chr12:6534517-6538374";
 

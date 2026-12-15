@@ -21,6 +21,7 @@
       "@weng-lab/genomebrowser-tracks/bigbed": ["../../packages/tracks/src/bigbed/index.ts"],
       "@weng-lab/genomebrowser-tracks/bigwig": ["../../packages/tracks/src/bigwig/index.ts"],
       "@weng-lab/genomebrowser-tracks/dynseq": ["../../packages/tracks/src/dynseq/index.ts"],
+      "@weng-lab/genomebrowser-tracks/ccre": ["../../packages/tracks/src/ccre/index.ts"],
       "@weng-lab/genomebrowser-tracks/figwig": ["../../packages/tracks/src/figwig/index.ts"],
       "@weng-lab/genomebrowser-tracks/gene": ["../../packages/tracks/src/gene/index.ts"],
       "@weng-lab/genomebrowser-tracks/shared": ["../../packages/tracks/src/shared/index.ts"],

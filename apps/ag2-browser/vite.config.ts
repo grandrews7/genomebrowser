@@ -30,6 +30,10 @@ const workspaceAliases = [
     replacement: source("../../packages/tracks/src/bigwig/index.ts"),
   },
   {
+    find: "@weng-lab/genomebrowser-tracks/ccre",
+    replacement: source("../../packages/tracks/src/ccre/index.ts"),
+  },
+  {
     find: "@weng-lab/genomebrowser-tracks/figwig",
     replacement: source("../../packages/tracks/src/figwig/index.ts"),
   },
