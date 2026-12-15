@@ -22,6 +22,29 @@ describe("condenseSignalRecords", () => {
     ]);
   });
 
+  it("leaves a pixel empty where the value is not a number", () => {
+    // Splice-site usage and methylation fraction are defined only at the bases
+    // they describe and are NaN everywhere else. Folding NaN into a pixel makes
+    // that pixel NaN, and one NaN pixel makes the whole y-range NaN, which
+    // draws an empty track rather than an obviously broken one.
+    expect(
+      condenseSignalRecords(
+        [
+          { kind: "value", chromosome: "chr1", start: 0, end: 25, value: Number.NaN },
+          { kind: "value", chromosome: "chr1", start: 25, end: 50, value: 0.5 },
+          summary(50, 75, Number.NaN, Number.NaN),
+        ],
+        region,
+        4,
+      ),
+    ).toEqual([
+      { x: 0, min: null, max: null },
+      { x: 1, min: 0.5, max: 0.5 },
+      { x: 2, min: null, max: null },
+      { x: 3, min: null, max: null },
+    ]);
+  });
+
   it("uses half-open pixel and record boundaries", () => {
     expect(
       condenseSignalRecords(

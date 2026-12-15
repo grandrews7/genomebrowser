@@ -39,6 +39,13 @@ export function condenseSignalRecords(
 
     const min = record.kind === "value" ? record.value : record.min;
     const max = record.kind === "value" ? record.value : record.max;
+    // A base with no value is NaN, not zero: splice-site usage is a fraction
+    // defined only at splice sites, and a methylation fraction only at
+    // cytosines. Folding NaN into a pixel with Math.min makes that pixel NaN,
+    // and one NaN pixel makes the whole y-range NaN, which draws nothing at
+    // all. Leaving the pixel empty is both correct and what the renderer and
+    // the tooltip already handle.
+    if (!Number.isFinite(min) || !Number.isFinite(max)) continue;
     for (let x = firstPixel; x <= lastPixel; x += 1) {
       const point = points[x];
       point.min = point.min === null ? min : Math.min(point.min, min);
