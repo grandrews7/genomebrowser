@@ -10,6 +10,8 @@ export type BigWigConfig = {
   url: string;
   fillWithZero: boolean;
   yRange?: YRangeOverride;
+  /** Tracks sharing this name are drawn to one automatic range; see the schema. */
+  yRangeGroup?: string;
   showClampIndicators: boolean;
   clampIndicatorColor: string;
 };

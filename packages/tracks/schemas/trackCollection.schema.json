@@ -229,6 +229,10 @@
                       }
                     }
                   },
+                  "yRangeGroup": {
+                    "type": "string",
+                    "minLength": 1
+                  },
                   "showClampIndicators": {
                     "default": true,
                     "type": "boolean"
@@ -414,6 +418,10 @@
                       }
                     }
                   },
+                  "yRangeGroup": {
+                    "type": "string",
+                    "minLength": 1
+                  },
                   "showClampIndicators": {
                     "default": true,
                     "type": "boolean"
@@ -511,6 +519,10 @@
                         "type": "number"
                       }
                     }
+                  },
+                  "yRangeGroup": {
+                    "type": "string",
+                    "minLength": 1
                   },
                   "showClampIndicators": {
                     "default": true,

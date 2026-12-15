@@ -1,3 +1,11 @@
+export {
+  clearSignalRange,
+  getSignalRange,
+  reportSignalRange,
+  useSharedSignalRange,
+  type SignalRange,
+} from "./groupScale";
+
 import type { BigWigSummaryRecord, BigWigValueRecord } from "@weng-lab/genomic-reader";
 import type { GenomicRegion } from "@weng-lab/genomebrowser";
 

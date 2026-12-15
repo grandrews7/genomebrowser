@@ -11,10 +11,11 @@ import {
 } from "./helpers";
 import { ValueLabels } from "../shared/ValueLabels";
 import { clientXToTrackX } from "../shared/coordinates";
-import { condenseSignalRecords, type SignalPoint } from "../shared/signal";
+import { condenseSignalRecords, useSharedSignalRange, type SignalPoint } from "../shared/signal";
 import type { BigWigConfig, BigWigData, YRange } from "./types";
 
 export function FullBigWig({
+  id,
   config,
   color,
   data,
@@ -24,7 +25,9 @@ export function FullBigWig({
   region,
 }: TrackRendererProps<BigWigConfig, BigWigData>) {
   const points = getRenderedPoints(config, data, region, width);
-  const range = getViewportRange(config, data, visibleRegion, region, width);
+  const automatic = getAutomaticViewportRange(config, data, visibleRegion, region, width);
+  const shared = useSharedSignalRange(config.yRangeGroup, id, automatic);
+  const range = resolveBigWigRange(shared, config.yRange);
   const y = createYScale(range, height);
   const paths = createSignalPaths(points, range, height);
   return (
@@ -70,6 +73,7 @@ export function FullBigWig({
 }
 
 export function DenseBigWig({
+  id,
   config,
   color,
   data,
@@ -79,7 +83,9 @@ export function DenseBigWig({
   region,
 }: TrackRendererProps<BigWigConfig, BigWigData>) {
   const points = getRenderedPoints(config, data, region, width);
-  const range = getViewportRange(config, data, visibleRegion, region, width);
+  const automatic = getAutomaticViewportRange(config, data, visibleRegion, region, width);
+  const shared = useSharedSignalRange(config.yRangeGroup, id, automatic);
+  const range = resolveBigWigRange(shared, config.yRange);
   return (
     <g>
       <rect width={width} height={height} fill="transparent" pointerEvents="none" />
@@ -181,7 +187,8 @@ function getRenderedPoints(
   return points;
 }
 
-export function getViewportRange(
+/** The range the visible data alone asks for, before any choice the track carries. */
+export function getAutomaticViewportRange(
   config: BigWigConfig,
   data: BigWigData,
   visibleRegion: TrackRendererProps<BigWigConfig, BigWigData>["visibleRegion"],
@@ -192,7 +199,20 @@ export function getViewportRange(
   const visibleSpan = visibleRegion.end - visibleRegion.start;
   const visibleWidth = regionSpan > 0 ? width * (visibleSpan / regionSpan) : width;
   const points = getRenderedPoints(config, data, visibleRegion, visibleWidth);
-  return resolveBigWigRange(getBigWigRange(points), config.yRange);
+  return getBigWigRange(points);
+}
+
+export function getViewportRange(
+  config: BigWigConfig,
+  data: BigWigData,
+  visibleRegion: TrackRendererProps<BigWigConfig, BigWigData>["visibleRegion"],
+  region: TrackRendererProps<BigWigConfig, BigWigData>["region"],
+  width: number,
+) {
+  return resolveBigWigRange(
+    getAutomaticViewportRange(config, data, visibleRegion, region, width),
+    config.yRange,
+  );
 }
 
 function createSignalPaths(points: SignalPoint[], range: YRange, height: number) {
