@@ -1,0 +1,337 @@
+:root {
+  --ink: #16241c;
+  --muted: #6b7a72;
+  --line: #e2e8e4;
+  --accent: #2a7a4a;
+  --surface: #ffffff;
+  --page: #f7f9f8;
+
+  font-family:
+    ui-sans-serif,
+    system-ui,
+    -apple-system,
+    "Segoe UI",
+    sans-serif;
+  color: var(--ink);
+  background: var(--page);
+  font-synthesis-weight: none;
+  text-rendering: optimizeLegibility;
+}
+
+body {
+  margin: 0;
+}
+
+main {
+  max-width: 1600px;
+  margin: 0 auto;
+  padding: 28px 32px 56px;
+}
+
+/* Title left, logo right, sharing a baseline. */
+.masthead {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 24px;
+  padding-bottom: 16px;
+  border-bottom: 1px solid var(--line);
+  margin-bottom: 18px;
+}
+
+h1 {
+  font-size: 20px;
+  font-weight: 600;
+  letter-spacing: -0.015em;
+  margin: 0;
+}
+
+.logo {
+  height: 32px;
+  width: auto;
+  max-width: 220px;
+  object-fit: contain;
+  display: block;
+}
+
+.controls {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.controls input {
+  font: inherit;
+  font-size: 14px;
+  font-variant-numeric: tabular-nums;
+  padding: 7px 11px;
+  width: 300px;
+  color: var(--ink);
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 7px;
+  transition:
+    border-color 120ms ease,
+    box-shadow 120ms ease;
+}
+
+.controls input:focus {
+  outline: none;
+  border-color: var(--accent);
+  box-shadow: 0 0 0 3px rgb(42 122 74 / 0.12);
+}
+
+/* Dataset picker, styled to sit level with the region box beside it. */
+.controls select.dataset {
+  font: inherit;
+  font-size: 14px;
+  padding: 7px 11px;
+  color: var(--ink);
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 7px;
+  cursor: pointer;
+  transition:
+    border-color 120ms ease,
+    box-shadow 120ms ease;
+}
+
+.controls select.dataset:hover {
+  border-color: #cfdad4;
+}
+
+.controls select.dataset:focus-visible {
+  outline: none;
+  border-color: var(--accent);
+  box-shadow: 0 0 0 3px rgb(42 122 74 / 0.12);
+}
+
+.controls button {
+  font: inherit;
+  font-size: 14px;
+  line-height: 1;
+  padding: 8px 13px;
+  color: var(--ink);
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 7px;
+  cursor: pointer;
+  transition:
+    background 120ms ease,
+    border-color 120ms ease;
+}
+
+.controls button:hover {
+  background: #f0f4f1;
+  border-color: #cfdad4;
+}
+
+.controls button:active {
+  background: #e6ece8;
+}
+
+.controls button:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+.spacer {
+  width: 12px;
+}
+
+.readout {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+  margin: 12px 0 0;
+}
+
+/* The assembly is otherwise invisible, and it is the thing that decides
+   whether a track can render at all. */
+.assembly {
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--accent);
+  background: rgb(42 122 74 / 0.09);
+  border-radius: 4px;
+  padding: 3px 7px;
+}
+
+.dim {
+  color: var(--muted);
+}
+
+.error {
+  font-size: 13px;
+  color: #b3261e;
+  margin: 8px 0 0;
+}
+
+.browser {
+  margin-top: 18px;
+  width: 100%;
+  overflow-x: auto;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  padding: 10px 0;
+  box-shadow: 0 1px 2px rgb(22 36 28 / 0.04);
+}
+
+/* ------------------------------------------------------------------ *
+ * Track picker: facets on the left, results on the right.
+ * ------------------------------------------------------------------ */
+.picker {
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--surface);
+  margin-bottom: 20px;
+}
+
+.picker-head {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 12px 14px;
+  border-bottom: 1px solid var(--line);
+}
+
+.picker-search {
+  flex: 1 1 320px;
+  min-width: 200px;
+}
+
+.picker-count,
+.picker-selected {
+  font-size: 13px;
+  color: var(--muted);
+  white-space: nowrap;
+}
+
+.picker-selected.at-limit {
+  color: #b23a3a;
+}
+
+.picker-body {
+  display: grid;
+  grid-template-columns: minmax(220px, 300px) 1fr;
+  gap: 0;
+}
+
+@media (max-width: 900px) {
+  .picker-body {
+    grid-template-columns: 1fr;
+  }
+}
+
+.facets {
+  border-right: 1px solid var(--line);
+  padding: 8px 14px 14px;
+  max-height: 420px;
+  overflow-y: auto;
+}
+
+.facet h3 {
+  font-size: 12px;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--muted);
+  margin: 14px 0 6px;
+}
+
+.facet ul {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.facet label {
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+  font-size: 13px;
+  padding: 1px 0;
+  cursor: pointer;
+}
+
+.facet-value {
+  flex: 1 1 auto;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.facet-count {
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+  font-size: 12px;
+}
+
+button.link {
+  background: none;
+  border: none;
+  color: var(--accent);
+  padding: 2px 0;
+  font-size: 12px;
+  cursor: pointer;
+}
+
+.results {
+  list-style: none;
+  margin: 0;
+  padding: 8px 0;
+  max-height: 420px;
+  overflow-y: auto;
+}
+
+.result {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 3px 14px;
+  font-size: 13px;
+  cursor: pointer;
+}
+
+.result:hover {
+  background: var(--page);
+}
+
+.result.selected {
+  background: color-mix(in srgb, var(--accent) 8%, transparent);
+}
+
+.swatch {
+  width: 9px;
+  height: 9px;
+  border-radius: 2px;
+  flex: none;
+}
+
+.result-title {
+  flex: 1 1 auto;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.result-meta {
+  color: var(--muted);
+  font-size: 12px;
+  white-space: nowrap;
+}
+
+.results .empty {
+  padding: 8px 14px;
+  color: var(--muted);
+  font-size: 13px;
+}
+
+.browser {
+  min-height: 120px;
+}

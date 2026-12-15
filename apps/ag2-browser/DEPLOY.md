@@ -1,0 +1,93 @@
+# Deploying the AG2 corpus browser
+
+Hosted the way the group hosts its other internal pages: a private S3 bucket
+read by CloudFront through an Origin Access Control, gated by AWS SSO at
+`viewer-request` with a Lambda@Edge running `cognito-at-edge`, reusing the
+Cognito pool the cherry dashboard and bigrun's page already federate to Identity
+Center through. `deploy/aws/browser-sso.sh` builds it; the pattern it follows is
+documented in living-models-research at
+`cloud_setup/aws/seoul/monitoring/README.md` and `bigrun/deploy/aws/page-sso.sh`.
+
+## One distribution, two origins
+
+| Path        | Origin                                          | Cache                                    |
+| ----------- | ----------------------------------------------- | ---------------------------------------- |
+| `/`         | `ag2-browser-<account>` (new, private)          | disabled — the page changes every deploy |
+| `/tracks/*` | `lm-seoul-ag2-corpus`, origin path `/bulk/v1.0` | optimized — corpus objects are immutable |
+
+Serving both from one distribution is the point, not a convenience:
+
+- **No CORS at all.** Every format here is read with HTTP range requests, which
+  cross-origin need `Content-Range` and `Accept-Ranges` exposed. Served from the
+  page's own origin the question never arises — and a missing exposure header
+  renders an empty track rather than an error, which is expensive to diagnose.
+- **The gate covers the data.** A second distribution for the corpus would be
+  either open or separately gated, and a cross-origin fetch that meets a Cognito
+  redirect returns a login page to a reader expecting bytes.
+- **`Compress: false` on `/tracks/*`.** A compressed response invalidates the
+  byte offsets these formats are indexed by. Same failure mode: an empty track.
+
+The cost of gating the data is one Lambda@Edge invocation per range request, so
+a pan across twenty tracks is twenty invocations.
+
+## Once, by an AWS admin
+
+```sh
+aws login --profile lm-sso
+cd apps/ag2-browser
+./deploy/aws/browser-sso.sh            # prints the plan; anyone may read it
+./deploy/aws/browser-sso.sh --apply    # makes it
+```
+
+Idempotent, and it prints every policy it would write. It touches one bucket it
+does not own — `lm-seoul-ag2-corpus`, to let the new distribution read
+`bulk/v1.0/tracks/*` — and **merges** that policy by `Sid` rather than replacing
+it, printing the result whole. At the time of writing that bucket has no policy
+at all, so the statement is the first one.
+
+Two things the pattern already learned the hard way, inherited here:
+
+- **The gate runs at `viewer-request`, not `origin-request`.** CloudFront
+  rewrites `Host` to the bucket before `origin-request`, so `cognito-at-edge`
+  builds a `redirect_uri` on the bucket's name and Cognito refuses it as an
+  unregistered callback.
+- **The client secret is inlined in the function source**, because Lambda@Edge
+  reads no environment. That generated `index.js` is never committed; the script
+  builds it in a temporary directory from the secret it reads at deploy time.
+
+## Every deploy
+
+```sh
+pnpm --filter @living-models/ag2-browser catalog    # if the corpus changed
+VITE_CORPUS_BASE=/tracks pnpm --filter @living-models/ag2-browser build
+aws s3 sync apps/ag2-browser/dist/ s3://ag2-browser-<account>/ --delete \
+  --exclude '.*' --exclude 'human_GRCh38/*' --exclude 'mouse_mm10/*'
+```
+
+`VITE_CORPUS_BASE=/tracks` is what points the reader at the second origin; left
+unset, the app reads tracks from its own origin root and finds nothing.
+
+The `.*` exclude keeps `public/.gitignore`, which Vite copies into `dist/`,
+out of the bucket.
+
+**The track excludes are not optional.** Tracks staged into `public/` for local work
+are copied into `dist/` by the build, and without the excludes a deploy would
+push hundreds of megabytes of corpus into the app's bucket and serve it from
+there instead of from the corpus origin. `tools/stage-tracks.sh` is a local
+convenience only.
+
+The catalog (`public/catalog.json`, ~155 KB gzipped) _is_ part of the deploy: it
+is what the picker reads, and it is built from the bucket's `tracks.tsv` tables
+rather than from the figwig files themselves.
+
+## Checking it afterwards
+
+```sh
+curl -I https://<domain>.cloudfront.net/                      # 302 to Cognito when signed out
+curl -r 0-127 -o /dev/null -w '%{http_code}\n' \
+  https://<domain>.cloudfront.net/tracks/human_GRCh38/atac/<track>.fw   # 206, signed in
+```
+
+A `200` where a `206` was asked for means the path missed the `/tracks/*`
+behaviour and the app's bucket answered with `index.html`; a `403` means the
+corpus bucket policy did not take.

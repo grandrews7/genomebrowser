@@ -1,0 +1,87 @@
+/**
+ * Turning a selection of catalog rows into track instances.
+ *
+ * Each selected track is one figwig file holding one track, so a selection of
+ * twenty is twenty files. The module keeps a file handle - and with it the
+ * group index, which is the expensive part of a figwig read - on each track's
+ * resources, so the cost is paid once per track rather than once per pan.
+ */
+import type { AnyTrackInstance } from "@weng-lab/genomebrowser";
+import { figWigModule } from "@weng-lab/genomebrowser-tracks/figwig";
+import { geneModule } from "@weng-lab/genomebrowser-tracks/gene";
+import { catalogTrack, trackUrl } from "./catalog";
+import type { CatalogDocument, CatalogTrack } from "./types";
+
+/** Signal colour per modality, so a stack of tracks reads by assay at a glance. */
+const MODALITY_COLORS: Record<string, string> = {
+  atac: "#1b7837",
+  dnase: "#41ab5d",
+  tf_chip: "#2166ac",
+  histone_chip: "#6a51a3",
+  rna_seq: "#b2182b",
+  cage: "#d6604d",
+  splice_site_usage: "#ef8a62",
+  methylation: "#636363",
+};
+
+const DEFAULT_COLOR = "#2266aa";
+
+export function trackColor(track: CatalogTrack): string {
+  return MODALITY_COLORS[track.modality] ?? DEFAULT_COLOR;
+}
+
+export type BuildTracksOptions = {
+  base: string;
+  height: number;
+  geneTrack?: { release: string; height: number };
+};
+
+/**
+ * The track list for a selection, in selection order.
+ *
+ * Gene models come from the packaged GENCODE catalog, so they need nothing
+ * hosted and appear before the signal tracks.
+ */
+export function buildTracks(
+  document: CatalogDocument,
+  selected: readonly number[],
+  options: BuildTracksOptions,
+  geneTrackUrl: string | undefined,
+): AnyTrackInstance[] {
+  const genes: AnyTrackInstance[] =
+    options.geneTrack && geneTrackUrl
+      ? [
+          geneModule.create({
+            base: {
+              id: "genes",
+              title: "Genes",
+              display: "merged",
+              height: options.geneTrack.height,
+            },
+            source: "host",
+            config: { url: geneTrackUrl },
+          }),
+        ]
+      : [];
+
+  const signals = selected.map((index) => {
+    const track = catalogTrack(document, index);
+    return figWigModule.create({
+      base: {
+        // The row index is this app's track identity; the catalog's own track
+        // id is long and already shown as the title.
+        id: `fw-${index}`,
+        title: `${track.biosample} · ${track.assay}`,
+        display: "full",
+        height: options.height,
+        color: trackColor(track),
+      },
+      config: {
+        url: trackUrl(document, index, options.base),
+        fillWithZero: true,
+      },
+    });
+  });
+
+  return [...genes, ...signals];
+}

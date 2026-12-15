@@ -1,0 +1,5 @@
+
+
+# Catalog inputs: the per-dataset tracks.tsv tables, copied from the bucket by
+# the `catalog` script. Corpus data, like public/ - fetched, never committed.
+tools/tracks-tsv/
