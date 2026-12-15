@@ -61,6 +61,8 @@ export type TrackPickerProps = {
   selected: readonly number[];
   maxSelected: number;
   onToggle: (index: number) => void;
+  /** Adds every given row to the selection, in the order given. */
+  onAddMany: (indices: readonly number[]) => void;
   onClear: () => void;
 };
 
@@ -70,6 +72,7 @@ export function TrackPicker({
   selected,
   maxSelected,
   onToggle,
+  onAddMany,
   onClear,
 }: TrackPickerProps) {
   const [search, setSearch] = useState("");
@@ -84,6 +87,15 @@ export function TrackPicker({
   const rows = selectTracks(document, query);
   const selectedSet = new Set(selected);
   const atLimit = selected.length >= maxSelected;
+
+  // What "add everything matching" would add: the comparison this picker exists
+  // for is one assay across many biosamples, and ticking forty boxes by hand to
+  // get it is the slowest thing in the app. Capped by the same limit as a
+  // single toggle, so the button can never produce a selection the store
+  // refuses.
+  const addable = rows
+    .filter((row) => !selectedSet.has(row))
+    .slice(0, maxSelected - selected.length);
 
   const label = (facet: FacetName, value: string) =>
     VALUE_LABELS[facet]?.[value] ?? (value === "" ? "—" : value);
@@ -116,6 +128,17 @@ export function TrackPicker({
         <span className={atLimit ? "picker-selected at-limit" : "picker-selected"}>
           {selected.length} selected{atLimit ? ` (limit ${maxSelected})` : ""}
         </span>
+        <button
+          onClick={() => onAddMany(addable)}
+          disabled={addable.length === 0}
+          title={
+            addable.length < rows.length
+              ? `Add ${addable.length} of the ${rows.length.toLocaleString("en-US")} matching tracks, up to the limit of ${maxSelected}`
+              : "Add every matching track"
+          }
+        >
+          Add {addable.length.toLocaleString("en-US")}
+        </button>
         <button onClick={onClear} disabled={selected.length === 0}>
           Clear
         </button>

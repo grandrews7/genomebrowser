@@ -90,6 +90,17 @@ export function buildTracks(
       ]
     : [];
 
+  // Which minus-strand tracks have their plus-strand twin on screen. Only then
+  // is drawing one downward an improvement: the pair meets at a shared baseline
+  // and reads as one stranded signal. A lone minus track drawn upside-down
+  // would just be upside-down.
+  const selectedIds = new Set(selected.map((index) => document.columns.trackId[index]));
+  const mirrored = (track: CatalogTrack) => {
+    if (track.strand !== "-") return false;
+    const twin = track.trackId.replace(/\.minus(\.|$)/, ".plus$1");
+    return twin !== track.trackId && selectedIds.has(twin);
+  };
+
   const signals = selected.map((index) => {
     const track = catalogTrack(document, index);
     return figWigModule.create({
@@ -105,6 +116,7 @@ export function buildTracks(
       config: {
         url: trackUrl(document, index, options.base),
         fillWithZero: true,
+        mirror: mirrored(track),
         // Grouped by assay and layer rather than by modality: H3K4me3 and
         // H3K27me3 are both histone ChIP but cover different ranges, and a
         // 128 bp mean is not on the scale of the per-base signal it smooths.

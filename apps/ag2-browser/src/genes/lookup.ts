@@ -1,5 +1,5 @@
 /**
- * Resolving a gene symbol to a locus.
+ * Resolving a gene symbol or a variant id to a locus.
  *
  * The gene track draws from the packaged GENCODE catalog, but a BigBed carries
  * no name index this reader can search, so a symbol cannot be resolved from the
@@ -32,6 +32,18 @@ const POSITION = /^(\S+):(\d+)-(\d+)$/;
 const PREFERRED_TRACKS = ["hgnc", "mane", "knownGene", "refGene", "ncbiRefSeq"];
 
 /**
+ * Whether a sequence is one of the assembly's primary chromosomes.
+ *
+ * The endpoint answers alt haplotypes and unplaced contigs alongside the real
+ * locus - `rs12913832` comes back on chr15 and on chr15_KI270905v1_alt - and a
+ * corpus built on the primary assembly has no data on the others, so landing
+ * there shows a correct coordinate with every track empty.
+ */
+function isPrimary(chromosome: string): boolean {
+  return !chromosome.includes("_");
+}
+
+/**
  * Picks the match a person typing a symbol means.
  *
  * The endpoint answers a prefix search across many tracks, so "SP1" comes back
@@ -55,6 +67,9 @@ export function pickMatch(response: unknown, query: string): SymbolMatch | undef
     );
   });
 
+  // The best match on an alt contig is kept only until one on a primary
+  // chromosome turns up, which is almost always in the same group.
+  let fallback: SymbolMatch | undefined;
   for (const group of ranked) {
     for (const match of group.matches ?? []) {
       const position = match.position ?? "";
@@ -67,10 +82,12 @@ export function pickMatch(response: unknown, query: string): SymbolMatch | undef
       const start = Number(parsed[2]);
       const end = Number(parsed[3]);
       if (!Number.isInteger(start) || !Number.isInteger(end) || end <= start) continue;
-      return { symbol, region: { chromosome: parsed[1]!, start, end } };
+      const found = { symbol, region: { chromosome: parsed[1]!, start, end } };
+      if (isPrimary(found.region.chromosome)) return found;
+      fallback ??= found;
     }
   }
-  return undefined;
+  return fallback;
 }
 
 /** Widens a locus so the gene does not touch both edges of the view. */
@@ -89,7 +106,13 @@ export type LookupOptions = {
   signal?: AbortSignal;
 };
 
-/** Resolves a symbol, or returns undefined when nothing matches it exactly. */
+/**
+ * Resolves a symbol or a variant id, or returns undefined when nothing matches
+ * it exactly.
+ *
+ * Variant ids need nothing extra: the endpoint answers dbSNP alongside the gene
+ * tracks, and an rsID is its own exact name.
+ */
 export async function lookupSymbol(
   query: string,
   { endpoint, assembly, signal }: LookupOptions,

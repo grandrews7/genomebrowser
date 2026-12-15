@@ -247,6 +247,10 @@ export function App() {
     );
   };
 
+  const addTracks = (indices: readonly number[]) => {
+    applySelection([...selected, ...indices].slice(0, MAX_SELECTED_TRACKS));
+  };
+
   /**
    * Takes coordinates, or a gene symbol when the input is not coordinates.
    *
@@ -340,7 +344,7 @@ export function App() {
             onKeyDown={(event) => {
               if (event.key === "Enter") void go();
             }}
-            placeholder="chr12:6,534,517-6,538,374 or a gene name"
+            placeholder="chr12:6,534,517-6,538,374, a gene name, or rs12913832"
             spellCheck={false}
           />
           <button onClick={() => void go()} disabled={searching}>
@@ -405,6 +409,7 @@ export function App() {
           selected={selected}
           maxSelected={MAX_SELECTED_TRACKS}
           onToggle={toggleTrack}
+          onAddMany={addTracks}
           onClear={() => applySelection([])}
         />
       )}

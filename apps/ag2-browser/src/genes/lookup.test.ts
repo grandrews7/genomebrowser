@@ -83,6 +83,48 @@ describe("pickMatch", () => {
   });
 });
 
+/** What the endpoint returns for a variant id, alt contigs and all. */
+const RSID_RESPONSE = {
+  genome: "hg38",
+  positionMatches: [
+    {
+      trackName: "dbSnp153Common",
+      matches: [
+        { position: "chr15_KI270905v1_alt:253811-254011", posName: "rs12913832" },
+        { position: "chr15:28120372-28120572", posName: "rs12913832" },
+      ],
+    },
+  ],
+};
+
+describe("pickMatch on a variant id", () => {
+  it("resolves an rsID, which needs no special handling", () => {
+    expect(pickMatch(RSID_RESPONSE, "rs12913832")?.symbol).toBe("rs12913832");
+  });
+
+  it("skips an alt contig for the primary chromosome behind it", () => {
+    // The corpus is built on the primary assembly, so landing on
+    // chr15_KI270905v1_alt gives a correct coordinate and empty tracks.
+    expect(pickMatch(RSID_RESPONSE, "rs12913832")?.region).toEqual({
+      chromosome: "chr15",
+      start: 28_120_372,
+      end: 28_120_572,
+    });
+  });
+
+  it("falls back to an alt contig when that is all there is", () => {
+    const altOnly = {
+      positionMatches: [
+        {
+          trackName: "dbSnp155",
+          matches: [{ position: "chr15_KI270905v1_alt:253811-254011", posName: "rs999" }],
+        },
+      ],
+    };
+    expect(pickMatch(altOnly, "rs999")?.region.chromosome).toBe("chr15_KI270905v1_alt");
+  });
+});
+
 describe("padRegion", () => {
   it("widens by a fraction of the span, with a floor", () => {
     expect(padRegion({ chromosome: "chr1", start: 1000, end: 2000 })).toEqual({
