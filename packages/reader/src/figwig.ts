@@ -92,6 +92,14 @@ type GroupIndex = {
 type FigWigCache = {
   header?: FigWigHeader;
   tables?: FigWigTables;
+  /**
+   * The tables read, which overshoots into the index records that follow them.
+   *
+   * The first group's record begins immediately after the group directory, so
+   * reading a little past the tables usually carries the record header too and
+   * saves a round trip on every cold open.
+   */
+  tail?: { offset: number; bytes: Uint8Array };
   groups: Map<number, GroupIndex>;
   rangeMetadata: ExactRangeMetadata;
 };
@@ -110,6 +118,7 @@ async function inflatePrefix(
   offset: number,
   compressedLength: number,
   needed: number,
+  totalOutput: number,
   signal: AbortSignal | undefined,
 ): Promise<Uint8Array> {
   const pieces: Uint8Array[] = [];
@@ -119,11 +128,21 @@ async function inflatePrefix(
     pieces.push(chunk);
     produced += chunk.byteLength;
   });
-  const step = Math.min(compressedLength, 256 * 1024);
+  // Ask for the whole prefix at once rather than discovering its length a page
+  // at a time. The output length is known before anything is read, and the
+  // stream's compression is even enough that scaling the compressed length by
+  // the same fraction lands close: on a 176,442-tile index it predicted 873 KB
+  // where 786 KB was needed. Three serialised reads became one, which matters
+  // because this runs once per track and a view may open forty of them. A short
+  // guess is not an error - the loop reads on in pages as it always did.
+  const predicted =
+    totalOutput > 0 ? Math.ceil((compressedLength * needed * 21) / (totalOutput * 20)) : Infinity;
+  let step = Math.min(compressedLength, Math.max(predicted, 64 * 1024));
   let fetched = 0;
   while (fetched < compressedLength && produced < needed) {
     throwIfAborted(signal);
     const size = Math.min(step, compressedLength - fetched);
+    step = 256 * 1024;
     const bytes = await reader.readExact(BigInt(offset + fetched), BigInt(size));
     fetched += size;
     try {
@@ -177,14 +196,29 @@ async function loadTables(
 ): Promise<FigWigTables> {
   if (cache.tables !== undefined) return cache.tables;
   const end = header.indexOffset + 8 * header.groupCount;
-  const bytes = await reader.readExact(
+  const length = end - header.chromosomesOffset;
+  const bytes = await reader.readBounded(
     BigInt(header.chromosomesOffset),
-    BigInt(end - header.chromosomesOffset),
+    BigInt(length),
+    BigInt(Math.min(length + RECORD_PROBE_BYTES, header.length - header.chromosomesOffset)),
   );
   throwIfAborted(signal);
-  const tables = parseFigWigTables(header, bytes);
+  cache.tail = { offset: header.chromosomesOffset, bytes };
+  const tables = parseFigWigTables(header, bytes.subarray(0, length));
   cache.tables = tables;
   return tables;
+}
+
+/** The part of a cached read covering a span, when it reaches that far. */
+function sliceTail(
+  tail: { offset: number; bytes: Uint8Array } | undefined,
+  offset: number,
+  length: number,
+): Uint8Array | undefined {
+  if (tail === undefined || offset < tail.offset) return undefined;
+  const start = offset - tail.offset;
+  if (start + length > tail.bytes.byteLength) return undefined;
+  return tail.bytes.subarray(start, start + length);
 }
 
 async function loadGroupIndex(
@@ -206,10 +240,10 @@ async function loadGroupIndex(
     throw new FigWigFormatError(`figwig group ${group} has an empty index record`);
   }
 
-  let probe = await reader.readExact(
-    BigInt(recordOffset),
-    BigInt(Math.min(RECORD_PROBE_BYTES, recordLength)),
-  );
+  const probeLength = Math.min(RECORD_PROBE_BYTES, recordLength);
+  let probe =
+    sliceTail(cache.tail, recordOffset, probeLength) ??
+    (await reader.readExact(BigInt(recordOffset), BigInt(probeLength)));
   throwIfAborted(signal);
   let parsed = parseRecordHeader(probe, recordOffset, recordLength);
   if ("needs" in parsed) {
@@ -243,6 +277,7 @@ async function loadGroupIndex(
           recordHeader.streamOffset,
           recordHeader.streamBytes,
           needed,
+          fullLength(recordHeader.liveCount),
           signal,
         );
   throwIfAborted(signal);

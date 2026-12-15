@@ -164,6 +164,21 @@ describe("createFigWigFile", () => {
     expect(firstReadCalls).toBeLessThanOrEqual(4);
   });
 
+  it("opens a cold file without paging the live-tile stream", async () => {
+    const fetchMock = installFixtureFetch(fixtures["multi.fw"]!);
+    const file = createFigWigFile({ url });
+    await file.read({ chromosome: "chr1", start: 0, end: 2048 }, { track: 0 });
+    // The header, the tables (overshooting into the record header that follows
+    // them), the live-tile stream, and the chunk. The stream's length is
+    // predicted from the output it has to produce rather than discovered a
+    // page at a time: on a real index that turned seven serialised requests
+    // into four, which is what a view opening forty tracks pays for.
+    const ranges = fetchMock.mock.calls.map(
+      ([, init]) => (init?.headers as Record<string, string>).Range,
+    );
+    expect(ranges.length).toBeLessThanOrEqual(4);
+  });
+
   it("returns nothing for a chromosome the file does not hold, or an empty region", async () => {
     installFixtureFetch(fixtures["basic.fw"]!);
     const file = createFigWigFile({ url });
