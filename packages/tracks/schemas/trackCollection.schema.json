@@ -233,6 +233,10 @@
                     "type": "string",
                     "minLength": 1
                   },
+                  "mirror": {
+                    "default": false,
+                    "type": "boolean"
+                  },
                   "showClampIndicators": {
                     "default": true,
                     "type": "boolean"
@@ -422,6 +426,10 @@
                     "type": "string",
                     "minLength": 1
                   },
+                  "mirror": {
+                    "default": false,
+                    "type": "boolean"
+                  },
                   "showClampIndicators": {
                     "default": true,
                     "type": "boolean"
@@ -523,6 +531,10 @@
                   "yRangeGroup": {
                     "type": "string",
                     "minLength": 1
+                  },
+                  "mirror": {
+                    "default": false,
+                    "type": "boolean"
                   },
                   "showClampIndicators": {
                     "default": true,

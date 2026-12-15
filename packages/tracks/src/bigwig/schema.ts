@@ -21,6 +21,14 @@ export const configSchema = z.object({
    * the group settles the automatic range, not a range someone chose.
    */
   yRangeGroup: z.string().min(1).optional(),
+  /**
+   * Draws the signal downward from the top rather than upward from the bottom.
+   *
+   * For the minus strand of a stranded pair, read against the plus strand in
+   * the row above: the two then meet at a shared baseline, which is how a
+   * stranded signal is usually shown.
+   */
+  mirror: z.boolean().default(false),
   showClampIndicators: z.boolean().default(true),
   clampIndicatorColor: hexColorSchema.default("#ff0000"),
 });

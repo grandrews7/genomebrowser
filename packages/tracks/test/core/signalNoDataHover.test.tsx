@@ -54,6 +54,7 @@ describe("signal renderer no-data hover", () => {
             config={{
               url: "YOUR_URL_HERE",
               fillWithZero: false,
+              mirror: false,
               showClampIndicators: true,
               clampIndicatorColor: "#ff0000",
             }}

@@ -20,6 +20,7 @@ it("paints an opaque genomic highlight behind track marks and keeps row backgrou
     configSchema: z.object({
       url: z.string(),
       fillWithZero: z.boolean(),
+      mirror: z.boolean(),
       showClampIndicators: z.boolean(),
       clampIndicatorColor: z.string(),
     }),
@@ -47,6 +48,7 @@ it("paints an opaque genomic highlight behind track marks and keeps row backgrou
         config: {
           url: "YOUR_URL_HERE",
           fillWithZero: false,
+          mirror: false,
           showClampIndicators: true,
           clampIndicatorColor: "#ff0000",
         },

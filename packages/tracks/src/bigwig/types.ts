@@ -12,6 +12,8 @@ export type BigWigConfig = {
   yRange?: YRangeOverride;
   /** Tracks sharing this name are drawn to one automatic range; see the schema. */
   yRangeGroup?: string;
+  /** Draws downward from the top; see the schema. */
+  mirror: boolean;
   showClampIndicators: boolean;
   clampIndicatorColor: string;
 };

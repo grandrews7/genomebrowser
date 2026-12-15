@@ -254,6 +254,7 @@ describe("track tooltips", () => {
         context={context("bigwig", {
           url: "YOUR_URL_HERE",
           fillWithZero: false,
+          mirror: false,
           showClampIndicators: true,
           clampIndicatorColor: "#ff0000",
         })}
@@ -268,6 +269,7 @@ describe("track tooltips", () => {
         context={context("bigwig", {
           url: "YOUR_URL_HERE",
           fillWithZero: false,
+          mirror: false,
           showClampIndicators: true,
           clampIndicatorColor: "#ff0000",
         })}

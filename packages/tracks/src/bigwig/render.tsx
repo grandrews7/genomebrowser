@@ -28,8 +28,8 @@ export function FullBigWig({
   const automatic = getAutomaticViewportRange(config, data, visibleRegion, region, width);
   const shared = useSharedSignalRange(config.yRangeGroup, id, automatic);
   const range = resolveBigWigRange(shared, config.yRange);
-  const y = createYScale(range, height);
-  const paths = createSignalPaths(points, range, height);
+  const y = createYScale(range, height, config.mirror);
+  const paths = createSignalPaths(points, range, height, config.mirror);
   return (
     <g>
       <rect width={width} height={height} fill="transparent" pointerEvents="none" />
@@ -62,8 +62,8 @@ export function FullBigWig({
       <ValueLabels
         height={height}
         ticks={[
-          { value: range.max, y: 0 },
-          { value: range.min, y: height },
+          { value: range.max, y: y(range.max) },
+          { value: range.min, y: y(range.min) },
           ...(range.min < 0 && range.max > 0 ? [{ value: 0, y: y(0) }] : []),
         ]}
       />
@@ -215,8 +215,8 @@ export function getViewportRange(
   );
 }
 
-function createSignalPaths(points: SignalPoint[], range: YRange, height: number) {
-  const y = createYScale(range, height);
+function createSignalPaths(points: SignalPoint[], range: YRange, height: number, mirror = false) {
+  const y = createYScale(range, height, mirror);
   const zeroY = y(clamp(0, range));
   let minPath = `M 0 ${zeroY}`;
   let maxPath = `M 0 ${zeroY}`;
@@ -230,8 +230,13 @@ function createSignalPaths(points: SignalPoint[], range: YRange, height: number)
     const centerX = point.x + 0.5;
     minPath += ` L ${point.x} ${zeroY} L ${point.x} ${minY} L ${x2} ${minY} L ${x2} ${zeroY}`;
     maxPath += ` L ${point.x} ${zeroY} L ${point.x} ${maxY} L ${x2} ${maxY} L ${x2} ${zeroY}`;
-    if (point.max > range.max) clampHighPath += `M ${centerX} 0 l 0 2 `;
-    if (point.min < range.min) clampLowPath += `M ${centerX} ${height} l 0 -2 `;
+    // The indicators sit at the far end of the scale, which mirroring swaps.
+    if (point.max > range.max) {
+      clampHighPath += mirror ? `M ${centerX} ${height} l 0 -2 ` : `M ${centerX} 0 l 0 2 `;
+    }
+    if (point.min < range.min) {
+      clampLowPath += mirror ? `M ${centerX} 0 l 0 2 ` : `M ${centerX} ${height} l 0 -2 `;
+    }
   }
   return { minPath, maxPath, clampHighPath, clampLowPath };
 }

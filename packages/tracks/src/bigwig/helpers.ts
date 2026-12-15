@@ -43,9 +43,18 @@ export function hasBigWigData(point: SignalPoint | undefined) {
 export function formatBigWigTooltip(point: SignalPoint) {
   return point.max === null ? "No data" : point.max.toFixed(2);
 }
-export function createYScale(range: YRange, height: number) {
+/**
+ * Value to pixel, with the track's baseline at the bottom - or at the top when
+ * mirrored, which is how the minus strand is conventionally drawn against the
+ * plus strand above it.
+ */
+export function createYScale(range: YRange, height: number, mirror = false) {
   const span = range.max - range.min;
-  return (value: number) => (span === 0 ? height : height - ((value - range.min) * height) / span);
+  return (value: number) => {
+    if (span === 0) return mirror ? 0 : height;
+    const offset = ((value - range.min) * height) / span;
+    return mirror ? offset : height - offset;
+  };
 }
 export function lighten(color: string, amount: number) {
   let hex = color.replace(/[^0-9a-f]/gi, "");

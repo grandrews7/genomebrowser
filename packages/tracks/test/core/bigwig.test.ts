@@ -35,6 +35,7 @@ function createResources(): TrackResources & { map: Map<string, unknown> } {
 type TestBigWigConfig = {
   url: string;
   fillWithZero: boolean;
+  mirror: boolean;
   showClampIndicators: boolean;
   clampIndicatorColor: string;
 };
@@ -54,6 +55,7 @@ function createContext(
       config: {
         url,
         fillWithZero: false,
+        mirror: false,
         showClampIndicators: true,
         clampIndicatorColor: "#ff0000",
       },

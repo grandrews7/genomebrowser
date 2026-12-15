@@ -15,6 +15,7 @@ const config: BigWigConfig = {
   url: "YOUR_URL_HERE",
   fillWithZero: false,
   yRange: { min: -2, max: 8 },
+  mirror: false,
   showClampIndicators: true,
   clampIndicatorColor: "#ff0000",
 };
