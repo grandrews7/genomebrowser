@@ -47,6 +47,10 @@
       "types": "./dist/src/dynseq/index.d.ts",
       "import": "./dist/dynseq.js"
     },
+    "./figwig": {
+      "types": "./dist/src/figwig/index.d.ts",
+      "import": "./dist/figwig.js"
+    },
     "./ccre": {
       "types": "./dist/src/ccre/index.d.ts",
       "import": "./dist/ccre.js"

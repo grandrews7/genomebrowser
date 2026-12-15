@@ -6,6 +6,7 @@ Import all runtime APIs and types from `@weng-lab/genomic-reader`. The package h
 
 - [Regional reading](regionalReading/README.md)
 - [BigWig signal](bigWig/README.md)
+- [figwig signal](figwig/README.md)
 - [BigBed annotations](bigBed/README.md)
 - [BAM alignments](bam/README.md)
 - [TwoBit sequence](twoBit/README.md)
@@ -24,6 +25,14 @@ Every public export has a canonical destination below. File methods are document
 | `GenomicRegion` | [Regional reading](regionalReading/genomicFile.md#genomicregion) |
 | `GenomicRecord` | [Regional reading](regionalReading/genomicFile.md#genomicrecord) |
 | `ReadOptions`   | [Regional reading](regionalReading/genomicFile.md#readoptions)   |
+
+### figwig signal
+
+| Export                                                                    | Documentation                     |
+| ------------------------------------------------------------------------- | --------------------------------- |
+| `createFigWigFile`, `FigWigFile`                                          | [figwig signal](figwig/figwig.md) |
+| `FigWigFileOptions`, `FigWigReadOptions`, `FigWigValueRecord`             | [figwig signal](figwig/figwig.md) |
+| `FigWigTrackInfo`, `FigWigChromosome`, `FigWigDtype`, `FigWigFormatError` | [figwig signal](figwig/figwig.md) |
 
 ### BigWig signal
 

@@ -36,6 +36,7 @@ import {
   type CaveData,
 } from "@weng-lab/genomebrowser-tracks/cave";
 import { ccreBigBedModule } from "@weng-lab/genomebrowser-tracks/ccre";
+import { figWigModule } from "@weng-lab/genomebrowser-tracks/figwig";
 import {
   geneModule,
   type GeneConfig,
@@ -53,12 +54,13 @@ import {
 import { condenseSignalRecords, type SignalPoint } from "@weng-lab/genomebrowser-tracks/shared";
 
 describe("first-party track package", () => {
-  it("exports all nine pre-bound modules as a ready-made collection", () => {
+  it("exports all eleven pre-bound modules as a ready-made collection", () => {
     expect(firstPartyTrackModules).toEqual([
       rulerModule,
       dynseqModule,
       bigBedModule,
       bigWigModule,
+      figWigModule,
       bulkBedModule,
       caveModule,
       ccreBigBedModule,
@@ -71,6 +73,7 @@ describe("first-party track package", () => {
       "dynseq",
       "bigbed",
       "bigwig",
+      "figwig",
       "bulkbed",
       "cave",
       "ccre-bigbed",

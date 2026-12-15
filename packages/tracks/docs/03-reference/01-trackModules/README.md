@@ -4,11 +4,15 @@ Choose a track by the source you already have. Each module includes a renderer, 
 
 ## Using modules
 
-[Create and validate tracks](trackCreation.md) covers registration, creation input, and schemas shared by all first-party modules. Import individual modules from their track subpaths, or use [firstPartyTrackModules](../02-collectionsAndSchemas/firstPartyTrackModules.md) to register all nine.
+[Create and validate tracks](trackCreation.md) covers registration, creation input, and schemas shared by all first-party modules. Import individual modules from their track subpaths, or use [firstPartyTrackModules](../02-collectionsAndSchemas/firstPartyTrackModules.md) to register all eleven.
 
 ## BAM files
 
 - [BAM](bam.md) reads coordinate-sorted alignments with a BAI index. It stacks a coverage graph, splice-junction arcs, and strand-colored alignments drawn in dense, squish, pack, or full layouts.
+
+## figwig files
+
+- [figwig](figwig.md) reads one track of a figwig file, which holds any number of per-base signal tracks over one genome. Use it where the signal is distributed as figwig rather than BigWig; it draws identically to a BigWig track.
 
 ## BigBed files
 

@@ -40,3 +40,15 @@ export type {
   BamHeader,
   BamReference,
 } from "./bam";
+
+// FigWig signal
+export { createFigWigFile, FigWigFormatError } from "./figwig";
+export type {
+  FigWigChromosome,
+  FigWigDtype,
+  FigWigFile,
+  FigWigFileOptions,
+  FigWigReadOptions,
+  FigWigTrackInfo,
+  FigWigValueRecord,
+} from "./figwig";

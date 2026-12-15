@@ -12,6 +12,7 @@ const trackEntries = {
   ruler: path.resolve(__dirname, "src/ruler/index.ts"),
   bam: path.resolve(__dirname, "src/bam/index.ts"),
   dynseq: path.resolve(__dirname, "src/dynseq/index.ts"),
+  figwig: path.resolve(__dirname, "src/figwig/index.ts"),
   bigbed: path.resolve(__dirname, "src/bigbed/index.ts"),
   bigwig: path.resolve(__dirname, "src/bigwig/index.ts"),
   bulkbed: path.resolve(__dirname, "src/bulkbed/index.ts"),

@@ -1,5 +1,6 @@
 import { bamModule } from "./bam";
 import { dynseqModule } from "./dynseq";
+import { figWigModule } from "./figwig";
 import { rulerModule } from "./ruler";
 import { bigBedModule } from "./bigbed";
 import { bigWigModule } from "./bigwig";
@@ -14,6 +15,7 @@ export const firstPartyTrackModules = [
   dynseqModule,
   bigBedModule,
   bigWigModule,
+  figWigModule,
   bulkBedModule,
   caveModule,
   ccreBigBedModule,
