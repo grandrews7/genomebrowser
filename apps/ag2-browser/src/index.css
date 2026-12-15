@@ -140,6 +140,25 @@ h1 {
   width: 12px;
 }
 
+/* A checkbox in the toolbar, which the wide text-input rule above would
+   otherwise stretch to 300px. */
+.controls label.toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 13px;
+  color: var(--muted);
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.controls label.toggle input {
+  width: auto;
+  padding: 0;
+  margin: 0;
+  cursor: pointer;
+}
+
 .readout {
   display: flex;
   align-items: center;

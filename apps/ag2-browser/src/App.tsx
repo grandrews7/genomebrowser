@@ -155,6 +155,7 @@ export function App() {
   const [note, setNote] = useState<string | null>(null);
   const [copied, setCopied] = useState(false);
   const [searching, setSearching] = useState(false);
+  const [sharedScale, setSharedScale] = useState(true);
 
   /**
    * Keeps the address bar showing the current view.
@@ -191,7 +192,7 @@ export function App() {
    * is what the user changed, and the track list is the consequence, so doing
    * it here keeps the store and the state in step without a second render.
    */
-  const applySelection = (next: number[]) => {
+  const applySelection = (next: number[], scale: boolean = sharedScale) => {
     setSelected(next);
     if (catalog.status !== "ready") return;
     const tracks = buildTracks(
@@ -202,6 +203,7 @@ export function App() {
         height: TRACK_HEIGHT,
         geneTrack: geneTrackOptions,
         ccreTrack: ccreTrackOptions,
+        sharedScale: scale,
       },
       geneDataset?.url,
     );
@@ -363,6 +365,21 @@ export function App() {
           >
             {copied ? "Copied" : "Share"}
           </button>
+          <label
+            className="toggle"
+            title="Draw every track of one assay to the same y-range, so equal heights mean equal values"
+          >
+            <input
+              type="checkbox"
+              checked={sharedScale}
+              onChange={(event) => {
+                const next = event.target.checked;
+                setSharedScale(next);
+                applySelection(selected, next);
+              }}
+            />
+            Shared scale
+          </label>
         </div>
         <p className="readout">
           <span className="assembly">{assembly.id}</span>

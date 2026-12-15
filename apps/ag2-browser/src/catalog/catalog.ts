@@ -232,7 +232,21 @@ export function catalogTrack(document: CatalogDocument, index: number): CatalogT
 export function trackTitle(track: CatalogTrack): string {
   const suffix = track.strand === "+" || track.strand === "-" ? ` (${track.strand})` : "";
   const layer = track.layer === "" ? "" : ` [${track.layer}]`;
-  return `${track.biosample} · ${track.assay}${suffix}${layer}`;
+  return `${track.biosample} · ${track.assay}${suffix}${layer}${strandedMarker(track)}`;
+}
+
+/**
+ * The marker for the `.stranded` variant of a splice-site usage track.
+ *
+ * 490 tracks, every one of them splice-site usage, exist twice: once plain and
+ * once with a `.stranded` suffix on the file name. Nothing in the catalog's
+ * columns tells them apart, so without this the picker shows two rows reading
+ * exactly the same thing and no way to choose between them. The file's own
+ * word is used rather than a friendlier one because what distinguishes the two
+ * is not recorded anywhere this app can see.
+ */
+function strandedMarker(track: CatalogTrack): string {
+  return track.trackId.endsWith(".stranded") ? " [stranded]" : "";
 }
 
 /** The track's path under `<prefix>/tracks/`, without a leading slash. */

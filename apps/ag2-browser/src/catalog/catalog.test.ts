@@ -268,4 +268,15 @@ describe("catalogTrack", () => {
     expect(trackTitle(catalogTrack(document, 0))).toBe("K562 · ATAC-seq");
     expect(trackTitle(catalogTrack(document, 3))).toBe("GM12878 · TF ChIP-seq CTCF (+) [1bp]");
   });
+
+  it("marks the stranded twin of a track, which the columns do not distinguish", () => {
+    const document = makeCatalog();
+    const track = catalogTrack(document, 0);
+    // 490 splice-site usage tracks exist twice over, plain and `.stranded`,
+    // with nothing in the catalog's columns telling them apart. Without this
+    // the picker shows two rows reading exactly the same thing.
+    expect(trackTitle({ ...track, trackId: `${track.trackId}.stranded` })).toBe(
+      "K562 · ATAC-seq [stranded]",
+    );
+  });
 });

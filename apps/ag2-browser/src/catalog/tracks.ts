@@ -10,7 +10,7 @@ import type { AnyTrackInstance } from "@weng-lab/genomebrowser";
 import { ccreBigBedModule } from "@weng-lab/genomebrowser-tracks/ccre";
 import { figWigModule } from "@weng-lab/genomebrowser-tracks/figwig";
 import { geneModule } from "@weng-lab/genomebrowser-tracks/gene";
-import { catalogTrack, trackUrl } from "./catalog";
+import { catalogTrack, trackTitle, trackUrl } from "./catalog";
 import type { CatalogDocument, CatalogTrack } from "./types";
 
 /** Signal colour per modality, so a stack of tracks reads by assay at a glance. */
@@ -37,6 +37,14 @@ export type BuildTracksOptions = {
   geneTrack?: { release: string; height: number };
   /** ENCODE cCREs, drawn under the gene models. */
   ccreTrack?: { url: string; height: number };
+  /**
+   * Whether tracks of one assay are drawn to a single y-range.
+   *
+   * On, because the reason to put twenty tracks on screen is to compare them,
+   * and twenty independent scales make a tall peak and a short one look alike.
+   * Off restores each track scaling to its own data.
+   */
+  sharedScale: boolean;
 };
 
 /**
@@ -89,7 +97,7 @@ export function buildTracks(
         // The row index is this app's track identity; the catalog's own track
         // id is long and already shown as the title.
         id: `fw-${index}`,
-        title: `${track.biosample} · ${track.assay}`,
+        title: trackTitle(track),
         display: "full",
         height: options.height,
         color: trackColor(track),
@@ -97,6 +105,10 @@ export function buildTracks(
       config: {
         url: trackUrl(document, index, options.base),
         fillWithZero: true,
+        // Grouped by assay and layer rather than by modality: H3K4me3 and
+        // H3K27me3 are both histone ChIP but cover different ranges, and a
+        // 128 bp mean is not on the scale of the per-base signal it smooths.
+        yRangeGroup: options.sharedScale ? `${track.assay}|${track.layer}` : undefined,
       },
     });
   });
