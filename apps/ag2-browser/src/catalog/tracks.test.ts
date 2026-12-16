@@ -20,6 +20,13 @@ describe("buildTracks", () => {
     expect(tracks[0].type).toBe("ruler");
   });
 
+  it("leaves conservation out when there is no reference sequence to draw it on", () => {
+    // dynseq without a two-bit file would be a plain signal track, which is a
+    // different track, not a degraded version of this one.
+    const tracks = buildTracks(noTracks, [], options, undefined);
+    expect(tracks.some((track) => track.base.id === "phylop")).toBe(false);
+  });
+
   it("keeps the ruler above the reference tracks", () => {
     const tracks = buildTracks(
       noTracks,
@@ -28,9 +35,14 @@ describe("buildTracks", () => {
         ...options,
         geneTrack: { release: "latest", height: 60 },
         ccreTrack: { url: "https://example.test/ccres.bigBed", height: 20 },
+        phylopTrack: {
+          url: "https://example.test/phylop.bw",
+          twoBitUrl: "https://example.test/hg38.2bit",
+          height: 80,
+        },
       },
       "https://example.test/genes.bigBed",
     );
-    expect(tracks.map((track) => track.base.id)).toEqual(["ruler", "genes", "ccres"]);
+    expect(tracks.map((track) => track.base.id)).toEqual(["ruler", "genes", "ccres", "phylop"]);
   });
 });

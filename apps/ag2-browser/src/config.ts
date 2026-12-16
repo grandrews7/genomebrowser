@@ -59,6 +59,41 @@ export const CCRE_TRACK_URLS: Record<Organism, string | undefined> = {
 
 export const CCRE_TRACK_HEIGHT = 20;
 
+/**
+ * Zoonomia 241-way mammalian phyloP, drawn as a dynseq track.
+ *
+ * Per-base conservation from the Cactus 241-way alignment, served by UCSC over
+ * HTTPS range requests. The file is 9.6 GB and is never read whole: bigWig zoom
+ * levels answer a wide view and only the visible bases are read up close.
+ *
+ * It is hosted elsewhere, so unlike the corpus it is a cross-origin read.
+ * hgdownload allows any origin and accepts a Range header, and while it does
+ * not expose `Content-Range`, the reader handles that - it requires a 206 and
+ * an exact body length instead. Set an entry to undefined to leave the track
+ * out.
+ *
+ * Mouse has no entry because the 241-way alignment is referenced to hg38; the
+ * mouse equivalent is a different alignment with a different score scale, and
+ * calling it the same thing in the same browser would be misleading.
+ */
+export const PHYLOP_TRACK_URLS: Record<Organism, string | undefined> = {
+  human: "https://hgdownload.soe.ucsc.edu/goldenPath/hg38/cactus241way/cactus241way.phyloP.bw",
+  mouse: undefined,
+};
+
+export const PHYLOP_TRACK_HEIGHT = 80;
+
+/**
+ * Reference sequence, which dynseq needs to draw letters.
+ *
+ * Only read once the view is small enough to show individual bases, so a wide
+ * view never touches it.
+ */
+export const TWO_BIT_URLS: Record<Organism, string | undefined> = {
+  human: "https://hgdownload.soe.ucsc.edu/goldenPath/hg38/bigZips/hg38.2bit",
+  mouse: "https://hgdownload.soe.ucsc.edu/goldenPath/mm10/bigZips/mm10.2bit",
+};
+
 /** Opening view. Format: "chr:start-end". */
 export const INITIAL_REGION = "chr12:6534517-6538374";
 

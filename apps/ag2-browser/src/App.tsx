@@ -7,6 +7,7 @@ import {
 } from "@weng-lab/genomebrowser";
 import { bigWigModule } from "@weng-lab/genomebrowser-tracks/bigwig";
 import { ccreBigBedModule } from "@weng-lab/genomebrowser-tracks/ccre";
+import { dynseqModule } from "@weng-lab/genomebrowser-tracks/dynseq";
 import { figWigModule } from "@weng-lab/genomebrowser-tracks/figwig";
 import {
   geneModule,
@@ -27,6 +28,9 @@ import {
   CATALOG_URL,
   CCRE_TRACK_HEIGHT,
   CCRE_TRACK_URLS,
+  PHYLOP_TRACK_HEIGHT,
+  PHYLOP_TRACK_URLS,
+  TWO_BIT_URLS,
   CORPUS_BASE,
   GENCODE_RELEASE,
   GENE_TRACK_HEIGHT,
@@ -80,6 +84,16 @@ const ccreTrackUrl = CCRE_TRACK_URLS[ORGANISM];
 const ccreTrackOptions =
   ccreTrackUrl === undefined ? undefined : { url: ccreTrackUrl, height: CCRE_TRACK_HEIGHT };
 
+// Both files are needed: the scores, and the reference sequence dynseq draws
+// them on. Without the sequence the track would be a plain signal, which the
+// bigwig module already does, so it is left out rather than degraded.
+const phylopTrackUrl = PHYLOP_TRACK_URLS[ORGANISM];
+const twoBitUrl = TWO_BIT_URLS[ORGANISM];
+const phylopTrackOptions =
+  phylopTrackUrl === undefined || twoBitUrl === undefined
+    ? undefined
+    : { url: phylopTrackUrl, twoBitUrl, height: PHYLOP_TRACK_HEIGHT };
+
 /** The view the page was opened on, read once: later edits come from the app. */
 const openedWith = parseViewState(window.location.search);
 
@@ -119,7 +133,7 @@ export const useBrowserStore = createBrowserStore({
  * instead without a second store.
  */
 export const useTrackStore = createTrackStore({
-  modules: [rulerModule, geneModule, ccreBigBedModule, figWigModule, bigWigModule],
+  modules: [rulerModule, geneModule, ccreBigBedModule, dynseqModule, figWigModule, bigWigModule],
   tracks: [],
 });
 
@@ -204,6 +218,7 @@ export function App() {
         height: TRACK_HEIGHT,
         geneTrack: geneTrackOptions,
         ccreTrack: ccreTrackOptions,
+        phylopTrack: phylopTrackOptions,
         sharedScale: scale,
       },
       geneDataset?.url,

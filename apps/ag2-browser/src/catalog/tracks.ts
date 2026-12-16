@@ -8,6 +8,7 @@
  */
 import type { AnyTrackInstance } from "@weng-lab/genomebrowser";
 import { ccreBigBedModule } from "@weng-lab/genomebrowser-tracks/ccre";
+import { dynseqModule } from "@weng-lab/genomebrowser-tracks/dynseq";
 import { figWigModule } from "@weng-lab/genomebrowser-tracks/figwig";
 import { geneModule } from "@weng-lab/genomebrowser-tracks/gene";
 import { rulerModule } from "@weng-lab/genomebrowser-tracks/ruler";
@@ -38,6 +39,13 @@ export type BuildTracksOptions = {
   geneTrack?: { release: string; height: number };
   /** ENCODE cCREs, drawn under the gene models. */
   ccreTrack?: { url: string; height: number };
+  /**
+   * Zoonomia 241-way phyloP, drawn as dynseq: a filled conservation signal
+   * that becomes reference bases scaled by their own score once the view is
+   * small enough to show letters. Needs the reference sequence for those
+   * letters, so it is left out when no two-bit file is configured.
+   */
+  phylopTrack?: { url: string; twoBitUrl: string; height: number };
   /**
    * Whether tracks of one assay are drawn to a single y-range.
    *
@@ -114,6 +122,28 @@ export function buildTracks(
     return twin !== track.trackId && selectedIds.has(twin);
   };
 
+  const conservation: AnyTrackInstance[] = options.phylopTrack
+    ? [
+        dynseqModule.create({
+          base: {
+            id: "phylop",
+            title: "phyloP 241-way",
+            display: "full",
+            height: options.phylopTrack.height,
+            color: "#8c510a",
+          },
+          source: "host",
+          config: {
+            url: options.phylopTrack.url,
+            twoBitUrl: options.phylopTrack.twoBitUrl,
+            // Conservation is signed - accelerated bases score below zero - and
+            // the axis has to show that, so the track scales to its own data
+            // and joins no shared group.
+          },
+        }),
+      ]
+    : [];
+
   const signals = selected.map((index) => {
     const track = catalogTrack(document, index);
     return figWigModule.create({
@@ -138,5 +168,5 @@ export function buildTracks(
     });
   });
 
-  return [...ruler, ...genes, ...ccres, ...signals];
+  return [...ruler, ...genes, ...ccres, ...conservation, ...signals];
 }
