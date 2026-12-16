@@ -8,9 +8,9 @@
  * selects are ever opened.
  *
  * Usage:
- *   aws s3 cp --recursive --exclude '*' --include '*tracks.tsv' \
- *     s3://lm-seoul-ag2-corpus/bulk/v1.0/datasets/ tools/tracks-tsv/
- *   node tools/build-catalog.mjs tools/tracks-tsv -o public/catalog.json
+ *   aws s3 cp s3://lm-seoul-ag2-corpus/bulk/v1.0/manifest/tracks.tsv \
+ *     tools/manifest/tracks.tsv
+ *   node tools/build-catalog.mjs tools/manifest/tracks.tsv -o public/catalog.json
  *
  * The output is gitignored along with the rest of `public/`: it is data, built
  * from the bucket and served beside it, not part of the bundle.

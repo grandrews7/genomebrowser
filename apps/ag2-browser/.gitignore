@@ -1,5 +1,7 @@
 
 
-# Catalog inputs: the per-dataset tracks.tsv tables, copied from the bucket by
-# the `catalog` script. Corpus data, like public/ - fetched, never committed.
+# Catalog inputs, copied from the bucket before `pnpm catalog`. Corpus data,
+# like public/ - fetched, never committed. `manifest/` is the single tracks.tsv
+# the corpus publishes now; `tracks-tsv/` the per-dataset tables it used to.
 tools/tracks-tsv/
+tools/manifest/
