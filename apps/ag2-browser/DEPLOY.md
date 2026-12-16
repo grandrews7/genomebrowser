@@ -60,9 +60,29 @@ Two things the pattern already learned the hard way, inherited here:
 ```sh
 pnpm --filter @living-models/ag2-browser catalog    # if the corpus changed
 VITE_CORPUS_BASE=/tracks pnpm --filter @living-models/ag2-browser build
-aws s3 sync apps/ag2-browser/dist/ s3://ag2-browser-<account>/ --delete \
-  --exclude '.*' --exclude 'human_GRCh38/*' --exclude 'mouse_mm10/*'
+
+B=s3://ag2-browser-<account>
+EX="--exclude .* --exclude human_GRCh38/* --exclude mouse_mm10/*"
+aws s3 sync apps/ag2-browser/dist/ $B/ --delete $EX \
+  --exclude 'index.html' --exclude 'catalog.json' \
+  --cache-control 'public, max-age=31536000, immutable'
+aws s3 cp apps/ag2-browser/dist/index.html   $B/index.html \
+  --cache-control 'no-cache' --content-type 'text/html'
+aws s3 cp apps/ag2-browser/dist/catalog.json $B/catalog.json \
+  --cache-control 'no-cache' --content-type 'application/json'
 ```
+
+**The `no-cache` on `index.html` is not optional**, and its absence is what
+makes a deploy look like it silently did nothing. The distribution's
+`CachingDisabled` policy stops *CloudFront* caching the page; it sends the
+browser nothing. With no `Cache-Control` and no `Expires`, a browser falls back
+to heuristic caching - a fraction of the object's age - and reuses the page it
+already has, which still names the previous bundle hash. The new assets are
+uploaded and reachable and simply never requested. `catalog.json` needs it for
+the same reason: it changes every deploy and its name does not.
+
+The assets can be cached forever because Vite content-hashes their names, so a
+changed file is a new URL.
 
 `VITE_CORPUS_BASE=/tracks` is what points the reader at the second origin; left
 unset, the app reads tracks from its own origin root and finds nothing.
@@ -91,3 +111,15 @@ curl -r 0-127 -o /dev/null -w '%{http_code}\n' \
 A `200` where a `206` was asked for means the path missed the `/tracks/*`
 behaviour and the app's bucket answered with `index.html`; a `403` means the
 corpus bucket policy did not take.
+
+Check the headers too, since a wrong one is silent:
+
+```sh
+aws s3api head-object --bucket ag2-browser-<account> --key index.html \
+  --query '[CacheControl,ETag]' --output text      # no-cache, and the hash just built
+```
+
+Conservation is the one thing not served from this distribution: phyloP and the
+hg38 two-bit file are read from `hgdownload.soe.ucsc.edu`, which allows any
+origin and answers range requests. If that track alone is empty, check it
+there rather than here.
