@@ -225,14 +225,37 @@ export function catalogTrack(document: CatalogDocument, index: number): CatalogT
     pipeline: value("pipeline"),
     nonzeroBases: document.columns.nonzeroBases[index],
     hasBigWig: document.columns.hasBigWig[index] === 1,
+    // Absent in a catalog built before the manifest carried a bin size.
+    binSize: document.columns.binSize?.[index] ?? 0,
   };
 }
 
 /** What the track is called in the browser: the two facets that identify it. */
 export function trackTitle(track: CatalogTrack): string {
   const suffix = track.strand === "+" || track.strand === "-" ? ` (${track.strand})` : "";
-  const layer = track.layer === "" ? "" : ` [${track.layer}]`;
-  return `${track.biosample} · ${track.assay}${suffix}${layer}${strandedMarker(track)}`;
+  return `${track.biosample} · ${track.assay}${suffix}${resolutionMarker(track)}${strandedMarker(track)}`;
+}
+
+/**
+ * What a track's values actually measure, where that is not one base.
+ *
+ * ChIP exists three times over: `1bp` per base, the unlabelled layer binned to
+ * 128 bp from a single offset, and `sliding128` binned from every 128 bp start.
+ * Naming the layer was worse than saying nothing, because the layer with no
+ * name is the binned one - the track that looks like the plain default is the
+ * coarse one, and at 2 kb its 128 bp steps read as the shape of the data.
+ *
+ * So the bin size is what is shown, from the manifest rather than from the
+ * layer name, and the per-base track is the one left unmarked.
+ */
+function resolutionMarker(track: CatalogTrack): string {
+  if (track.layer === "fraction" || track.layer === "depth") return ` [${track.layer}]`;
+  if (track.binSize > 1) {
+    return track.layer === "sliding128"
+      ? ` [${track.binSize} bp sliding]`
+      : ` [${track.binSize} bp bins]`;
+  }
+  return track.layer === "" || track.layer === "1bp" ? "" : ` [${track.layer}]`;
 }
 
 /**

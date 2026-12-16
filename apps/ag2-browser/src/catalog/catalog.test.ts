@@ -260,13 +260,32 @@ describe("catalogTrack", () => {
       pipeline: "encode",
       nonzeroBases: 40,
       hasBigWig: false,
+      binSize: 0,
     });
   });
 
-  it("titles a track by what identifies it, including strand and layer", () => {
+  it("titles a track by what identifies it, leaving the per-base one unmarked", () => {
     const document = makeCatalog();
     expect(trackTitle(catalogTrack(document, 0))).toBe("K562 · ATAC-seq");
-    expect(trackTitle(catalogTrack(document, 3))).toBe("GM12878 · TF ChIP-seq CTCF (+) [1bp]");
+    // Row 3 is the `1bp` layer: per base, and so the one with nothing to say.
+    expect(trackTitle(catalogTrack(document, 3))).toBe("GM12878 · TF ChIP-seq CTCF (+)");
+  });
+
+  it("says when a track's values are bins rather than bases", () => {
+    // ChIP's unlabelled layer is 128 bp bins, so the track that looks like the
+    // plain default is the coarse one. The bin size says so; the layer name
+    // would not, because that layer has no name.
+    const track = { ...catalogTrack(makeCatalog(), 2), binSize: 128, layer: "" };
+    expect(trackTitle(track)).toBe("K562 · TF ChIP-seq CTCF [128 bp bins]");
+    expect(trackTitle({ ...track, layer: "sliding128" })).toBe(
+      "K562 · TF ChIP-seq CTCF [128 bp sliding]",
+    );
+  });
+
+  it("names the methylation layers, which are not resolutions", () => {
+    const track = catalogTrack(makeCatalog(), 4);
+    expect(trackTitle({ ...track, layer: "fraction" })).toBe("liver · WGBS [fraction]");
+    expect(trackTitle({ ...track, layer: "depth" })).toBe("liver · WGBS [depth]");
   });
 
   it("marks the stranded twin of a track, which the columns do not distinguish", () => {

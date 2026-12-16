@@ -17,7 +17,7 @@
  */
 import { createHash } from "node:crypto";
 import { gzipSync } from "node:zlib";
-import { readFileSync, readdirSync, writeFileSync, mkdirSync } from "node:fs";
+import { readFileSync, readdirSync, statSync, writeFileSync, mkdirSync } from "node:fs";
 import { basename, dirname, join } from "node:path";
 
 /** Columns copied to the catalog as dictionary-encoded facets. */
@@ -36,50 +36,51 @@ const FACETS = /** @type {const} */ ([
 ]);
 
 /**
- * Tracks left out because the corpus says they are not what they claim to be.
+ * Which rows the browser offers.
  *
- * `keep_for_fixed_reproduction` is tempting as the filter and is the wrong
- * question. It answers "does this row belong in the fixed reproduction of
- * AG2", and 1,132 rows are `N` for reasons that are mostly not faults:
+ * `keep_for_fixed_reproduction = Y` is the corpus's own answer, and the one
+ * its authors asked for: it is the fixed reproduction of AG2, with the
+ * superseded rows already resolved. The GTEx pairs are the example - a
+ * `v11_kept` track and an AG2-identical twin measure the same tissue, and the
+ * twin is `N`, because v11 dropped samples that v8 kept.
  *
- *   456  aligner_differs            - real data, built with another aligner
- *   384  derived;no_ag2_channel     - the methylation fraction and depth
- *                                     layers, added here and absent from AG2
- *   102  recount3_alignment;...     - real data from another alignment
- *    38  bigwig_strand_swapped      - a plus-strand signal filed under minus
- *    17  ag_assay_label_wrong       - the assay name is not the assay
- *
- * Filtering on the column drops all of them, which removes every methylation
- * fraction and depth track - the layer you actually read methylation from.
- * What a browser needs excluded is the much smaller set whose labels lie,
- * because a mislabelled track is indistinguishable from a surprising result:
- * one swapped pair is what made HepG2 minus-strand RNA-seq cover HNF1A, a
- * plus-strand gene.
- *
- * So the rule is about the stated fault, not the column. Tracks that merely
- * differ from AG2 in provenance stay: they are real measurements, and which
- * aligner produced them is not something a browser should adjudicate.
- */
-const MISLABELLED = [
-  // The file is the other strand.
-  /bigwig_strand_swapped/,
-  // The assay named is not the assay performed.
-  /ag_assay_label_wrong/,
-  /library_assay_mismatch/,
-];
-
-/**
- * Whether a row should be left out of the catalog, and why.
- *
- * Only the stated fault counts. `identical_to` is deliberately not a reason:
- * the flag is symmetric - both rows of a duplicate pair name each other - so
- * excluding on it drops both and loses the data. Two names for one file is
- * what that flag means, and both names are true.
+ * One addition. The methylation `fraction` and `depth` layers are `N` because
+ * they are not AG2 tracks at all - they were derived here and are not used for
+ * training - but a fraction is what methylation is actually read as, and the
+ * depth beside it is what says whether to believe it. They are kept, and
+ * `derived` in their flags is how they are recognised.
  */
 function excludeReason(row) {
+  if ((row.keep_for_fixed_reproduction ?? "").trim() === "Y") return undefined;
+  if (isDerivedMethylationLayer(row)) return undefined;
   const deviations = (row.deviations_from_ag ?? "").trim();
-  for (const pattern of MISLABELLED) if (pattern.test(deviations)) return deviations;
-  return undefined;
+  const flags = (row.flags ?? "").trim();
+  return deviations || flags || "(no reason given)";
+}
+
+/**
+ * A file path as the catalog stores it: relative to the organism's directory.
+ *
+ * The manifest writes paths from the corpus root - `tracks/human_GRCh38/atac/x.fw`
+ * - while `trackPath` builds `<directory>/<modality>/<id>.fw` and so stores only
+ * the part after the directory. Left unstripped, every row looks like a file
+ * whose path is not derivable from its id, and all 13,261 become overrides:
+ * a correct catalog, ten times the size, with the exceptions no longer visible
+ * among the rule.
+ */
+function relativePath(path, organism) {
+  const withoutRoot = (path ?? "").replace(/^tracks\//, "");
+  const directory = `${ASSEMBLY_DIRECTORIES[organism] ?? ""}/`;
+  return withoutRoot.startsWith(directory) ? withoutRoot.slice(directory.length) : withoutRoot;
+}
+
+/** A methylation layer this project derived, which AG2 has no counterpart for. */
+function isDerivedMethylationLayer(row) {
+  return (
+    row.modality === "methylation" &&
+    (row.layer === "fraction" || row.layer === "depth") &&
+    /\bderived\b/.test(row.flags ?? "")
+  );
 }
 
 /** Where each organism's tracks live under `<prefix>/tracks/`. */
@@ -104,11 +105,18 @@ function parseTsv(text) {
   });
 }
 
-function build(inputDirectory) {
-  const files = readdirSync(inputDirectory)
-    .filter((name) => name.endsWith(".tsv"))
-    .sort();
-  if (files.length === 0) throw new Error(`No .tsv files in ${inputDirectory}`);
+function build(input) {
+  // The corpus used to publish a tracks.tsv per dataset and now publishes one
+  // manifest for all of them. Both are accepted: the manifest is a file, the
+  // old layout a directory, and the rows are the same either way.
+  const isDirectory = statSync(input).isDirectory();
+  const files = isDirectory
+    ? readdirSync(input)
+        .filter((name) => name.endsWith(".tsv"))
+        .sort()
+    : [basename(input)];
+  const base = isDirectory ? input : dirname(input);
+  if (files.length === 0) throw new Error(`No .tsv files in ${input}`);
 
   /** @type {Record<string, string>[]} */
   const rows = [];
@@ -117,7 +125,7 @@ function build(inputDirectory) {
   /** @type {Record<string, number>} */
   const excludedReasons = {};
   for (const file of files) {
-    const parsed = parseTsv(readFileSync(join(inputDirectory, file), "utf8"));
+    const parsed = parseTsv(readFileSync(join(base, file), "utf8"));
     const kept = parsed.filter((row) => {
       const reason = excludeReason(row);
       if (reason === undefined) return true;
@@ -176,15 +184,21 @@ function build(inputDirectory) {
   const companions = {};
   const trackIds = Array.from({ length: rows.length });
   const hasBigWig = Array.from({ length: rows.length });
+  // 0 where the table does not say. Only ChIP carries a bin size today, and
+  // only its `1bp` layer is per-base: the unlabelled layer is 128 bp bins,
+  // which is the opposite of what an unlabelled track looks like it is.
+  const binSize = Array.from({ length: rows.length });
   const nonzeroBases = Array.from({ length: rows.length });
   for (let i = 0; i < rows.length; i += 1) {
     const row = rows[i];
     trackIds[i] = row.track_id;
     hasBigWig[i] = row.bigwig ? 1 : 0;
     nonzeroBases[i] = Number(row.nonzero_bases || 0) || 0;
+    binSize[i] = Number(row.bin_size || 0) || 0;
+    const figwig = relativePath(row.figwig, row.organism);
     const expected = `${row.modality}/${row.track_id}.fw`;
-    if (row.figwig !== expected) fileOverrides[String(i)] = row.figwig;
-    const companion = row.bigwig_methylated_figwig ?? "";
+    if (figwig !== expected) fileOverrides[String(i)] = figwig;
+    const companion = relativePath(row.bigwig_methylated_figwig, row.organism);
     if (companion !== "") companions[String(i)] = companion;
   }
 
@@ -201,7 +215,7 @@ function build(inputDirectory) {
     assemblies: ASSEMBLIES,
     count: rows.length,
     dictionaries,
-    columns: { ...columns, trackId: trackIds, hasBigWig, nonzeroBases },
+    columns: { ...columns, trackId: trackIds, hasBigWig, nonzeroBases, binSize },
     fileOverrides,
     companions,
   };
@@ -225,7 +239,7 @@ process.stdout.write(
     `sha256:${digest}\n`,
 );
 process.stdout.write(
-  `  ${"excluded".padEnd(10)} ${String(excluded).padStart(5)} tracks whose labels the corpus contradicts\n`,
+  `  ${"excluded".padEnd(10)} ${String(excluded).padStart(5)} tracks outside the fixed reproduction\n`,
 );
 for (const [reason, n] of Object.entries(excludedReasons)
   .sort((a, b) => b[1] - a[1])

@@ -74,7 +74,7 @@ aws s3 cp apps/ag2-browser/dist/catalog.json $B/catalog.json \
 
 **The `no-cache` on `index.html` is not optional**, and its absence is what
 makes a deploy look like it silently did nothing. The distribution's
-`CachingDisabled` policy stops *CloudFront* caching the page; it sends the
+`CachingDisabled` policy stops _CloudFront_ caching the page; it sends the
 browser nothing. With no `Cache-Control` and no `Expires`, a browser falls back
 to heuristic caching - a fraction of the object's age - and reuses the page it
 already has, which still names the previous bundle hash. The new assets are

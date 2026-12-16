@@ -50,6 +50,8 @@ export type CatalogDocument = {
     trackId: string[];
     hasBigWig: number[];
     nonzeroBases: number[];
+    /** Bases per value, where the table says; 0 where it does not. */
+    binSize?: number[];
   };
   /** Row index, as a string key, to the file path to use instead of the derived one. */
   fileOverrides: Record<string, string>;
@@ -81,6 +83,8 @@ export type CatalogTrack = {
   pipeline: string;
   nonzeroBases: number;
   hasBigWig: boolean;
+  /** Bases per value: 1 or 0 is per-base, 128 is binned. */
+  binSize: number;
 };
 
 /**

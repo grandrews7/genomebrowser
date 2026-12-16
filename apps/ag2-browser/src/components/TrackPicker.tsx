@@ -30,9 +30,12 @@ const VALUE_LABELS: Partial<Record<FacetName, Record<string, string>>> = {
     methylation: "Methylation",
   },
   layer: {
-    "": "Signal",
+    // "" is not one thing. For ChIP it is 128 bp bins taken from a single
+    // offset; for every other modality it is the only file there is, per base.
+    // Calling it "Signal" read as the natural choice and quietly served bins.
+    "": "Default (128 bp bins for ChIP)",
     "1bp": "Per base",
-    sliding128: "128 bp window",
+    sliding128: "128 bp sliding",
     fraction: "Methylated fraction",
     depth: "Read depth",
   },
@@ -41,10 +44,15 @@ const VALUE_LABELS: Partial<Record<FacetName, Record<string, string>>> = {
 /**
  * The representation shown unless the picker is told otherwise.
  *
- * Most ChIP tracks exist three times over - the signal, a per-base version and
- * a 128 bp windowed one - so listing every representation fills the results
- * with near-duplicate triples. Starting on the plain signal keeps the list
- * readable; the facet is still there for anyone who wants the others.
+ * ChIP exists three times over, and only its `1bp` layer is per base: the
+ * unlabelled layer is 128 bp bins from a single offset, and `sliding128` is
+ * bins from every offset. Listing all three fills the results with triples
+ * that used to read identically, so one is chosen to start.
+ *
+ * It is still the unlabelled one, because that is the representation AG2
+ * trains on and so the one the corpus is about - but every row now says its
+ * bin size in its title, so choosing it is no longer the same as not noticing
+ * the facet.
  */
 const DEFAULT_LAYER = "";
 
