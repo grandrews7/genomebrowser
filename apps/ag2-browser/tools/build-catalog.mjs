@@ -36,22 +36,51 @@ const FACETS = /** @type {const} */ ([
 ]);
 
 /**
- * Tracks the corpus says not to use.
+ * Tracks left out because the corpus says they are not what they claim to be.
  *
- * `keep_for_fixed_reproduction` is the data generators' own verdict on whether
- * a track reproduces what it claims to be. About 1,100 of 14,000 rows are `N`,
- * and the reasons in `deviations_from_ag` are not cosmetic: 38 of them are
- * `bigwig_strand_swapped`, which is a plus-strand signal filed under minus.
- * One of those cost an afternoon - strong minus-strand RNA over HNF1A, a
- * plus-strand gene, with nothing in the browser to suggest the file was
- * mislabelled rather than the biology surprising.
+ * `keep_for_fixed_reproduction` is tempting as the filter and is the wrong
+ * question. It answers "does this row belong in the fixed reproduction of
+ * AG2", and 1,132 rows are `N` for reasons that are mostly not faults:
  *
- * A picker that offers them as equals invites exactly that. They are dropped
- * here, at the one place that reads the tables, so no later code has to
- * remember. The rows stay in the TSVs for anyone reproducing AG2 itself, which
- * is a different task from browsing it.
+ *   456  aligner_differs            - real data, built with another aligner
+ *   384  derived;no_ag2_channel     - the methylation fraction and depth
+ *                                     layers, added here and absent from AG2
+ *   102  recount3_alignment;...     - real data from another alignment
+ *    38  bigwig_strand_swapped      - a plus-strand signal filed under minus
+ *    17  ag_assay_label_wrong       - the assay name is not the assay
+ *
+ * Filtering on the column drops all of them, which removes every methylation
+ * fraction and depth track - the layer you actually read methylation from.
+ * What a browser needs excluded is the much smaller set whose labels lie,
+ * because a mislabelled track is indistinguishable from a surprising result:
+ * one swapped pair is what made HepG2 minus-strand RNA-seq cover HNF1A, a
+ * plus-strand gene.
+ *
+ * So the rule is about the stated fault, not the column. Tracks that merely
+ * differ from AG2 in provenance stay: they are real measurements, and which
+ * aligner produced them is not something a browser should adjudicate.
  */
-const KEEP_COLUMN = "keep_for_fixed_reproduction";
+const MISLABELLED = [
+  // The file is the other strand.
+  /bigwig_strand_swapped/,
+  // The assay named is not the assay performed.
+  /ag_assay_label_wrong/,
+  /library_assay_mismatch/,
+];
+
+/**
+ * Whether a row should be left out of the catalog, and why.
+ *
+ * Only the stated fault counts. `identical_to` is deliberately not a reason:
+ * the flag is symmetric - both rows of a duplicate pair name each other - so
+ * excluding on it drops both and loses the data. Two names for one file is
+ * what that flag means, and both names are true.
+ */
+function excludeReason(row) {
+  const deviations = (row.deviations_from_ag ?? "").trim();
+  for (const pattern of MISLABELLED) if (pattern.test(deviations)) return deviations;
+  return undefined;
+}
 
 /** Where each organism's tracks live under `<prefix>/tracks/`. */
 const ASSEMBLY_DIRECTORIES = { human: "human_GRCh38", mouse: "mouse_mm10" };
@@ -90,12 +119,9 @@ function build(inputDirectory) {
   for (const file of files) {
     const parsed = parseTsv(readFileSync(join(inputDirectory, file), "utf8"));
     const kept = parsed.filter((row) => {
-      // A table without the column at all is a table from before the column
-      // existed; keeping its rows is better than silently emptying the catalog.
-      if (!(KEEP_COLUMN in row)) return true;
-      if ((row[KEEP_COLUMN] ?? "").trim() === "Y") return true;
+      const reason = excludeReason(row);
+      if (reason === undefined) return true;
       excluded += 1;
-      const reason = (row.deviations_from_ag ?? "").trim() || "(no reason given)";
       excludedReasons[reason] = (excludedReasons[reason] ?? 0) + 1;
       return false;
     });
@@ -170,7 +196,7 @@ function build(inputDirectory) {
       prefix: "bulk/v1.0",
       tables: sources,
     },
-    excluded: { column: KEEP_COLUMN, tracks: excluded, reasons: excludedReasons },
+    excluded: { tracks: excluded, reasons: excludedReasons },
     assemblyDirectories: ASSEMBLY_DIRECTORIES,
     assemblies: ASSEMBLIES,
     count: rows.length,
@@ -199,7 +225,7 @@ process.stdout.write(
     `sha256:${digest}\n`,
 );
 process.stdout.write(
-  `  ${"excluded".padEnd(10)} ${String(excluded).padStart(5)} tracks where ${KEEP_COLUMN} is not Y\n`,
+  `  ${"excluded".padEnd(10)} ${String(excluded).padStart(5)} tracks whose labels the corpus contradicts\n`,
 );
 for (const [reason, n] of Object.entries(excludedReasons)
   .sort((a, b) => b[1] - a[1])

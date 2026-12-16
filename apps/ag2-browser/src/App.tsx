@@ -264,8 +264,8 @@ export function App() {
           missing.length === 1 ? "is" : "are"
         } not in the catalog, and ${missing.length === 1 ? "was" : "were"} left out: ` +
           `${missing.slice(0, 3).join(", ")}${missing.length > 3 ? ", …" : ""}. ` +
-          `The corpus flags about 1,100 tracks as not reproducing what they claim to be, ` +
-          `and those are not offered here.`,
+          `A few dozen tracks are left out of the catalog because the corpus flags ` +
+          `their labels as wrong - a swapped strand, or an assay that is not the assay named.`,
       );
     }
   }, [catalog, applySelection]);
