@@ -13,6 +13,7 @@ import {
   getGeneDatasetsForAssembly,
   getGeneDatasetTitle,
 } from "@weng-lab/genomebrowser-tracks/gene";
+import { rulerModule } from "@weng-lab/genomebrowser-tracks/ruler";
 import { useEffect, useRef, useState } from "react";
 import { APP_TITLE, LOGO_ALT, LOGO_URL } from "./branding";
 import { buildTracks } from "./catalog/tracks";
@@ -118,7 +119,7 @@ export const useBrowserStore = createBrowserStore({
  * instead without a second store.
  */
 export const useTrackStore = createTrackStore({
-  modules: [geneModule, ccreBigBedModule, figWigModule, bigWigModule],
+  modules: [rulerModule, geneModule, ccreBigBedModule, figWigModule, bigWigModule],
   tracks: [],
 });
 
@@ -212,15 +213,18 @@ export function App() {
   };
 
   /**
-   * Applies the tracks a shared link named, once the catalog can resolve them.
+   * Sets the track list once the catalog can resolve ids.
    *
    * Runs when the catalog arrives rather than on mount, because ids mean
-   * nothing until it is loaded. A track the catalog no longer holds is dropped
-   * and reported: a link that half-works should say which half.
+   * nothing until it is loaded, and runs even when no link named a track: with
+   * an empty selection it still establishes the ruler, the gene models and the
+   * cCREs, so the opening view has coordinates on it rather than nothing at
+   * all. A track the catalog no longer holds is dropped and reported: a link
+   * that half-works should say which half.
    */
   const applied = useRef(false);
   useEffect(() => {
-    if (applied.current || catalog.status !== "ready" || openedWith.tracks.length === 0) return;
+    if (applied.current || catalog.status !== "ready") return;
     applied.current = true;
     const rows: number[] = [];
     const missing: string[] = [];
@@ -414,10 +418,15 @@ export function App() {
         />
       )}
 
+      {/*
+        Shown as soon as the catalog is ready, with or without a selection: the
+        ruler, the gene models and the cCREs are a view of the region on their
+        own, and they are what a chosen track then appears against. Waiting for
+        a selection would also mean waiting for coordinates, which is what you
+        drag across to zoom.
+      */}
       <div ref={containerRef} className="browser">
-        {selected.length === 0 ? (
-          <p className="dim">Select a track above to show it here.</p>
-        ) : (
+        {catalog.status === "ready" && (
           <GenomeBrowser browserStore={useBrowserStore} trackStore={useTrackStore} />
         )}
       </div>

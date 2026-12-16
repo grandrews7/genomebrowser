@@ -10,6 +10,7 @@ import type { AnyTrackInstance } from "@weng-lab/genomebrowser";
 import { ccreBigBedModule } from "@weng-lab/genomebrowser-tracks/ccre";
 import { figWigModule } from "@weng-lab/genomebrowser-tracks/figwig";
 import { geneModule } from "@weng-lab/genomebrowser-tracks/gene";
+import { rulerModule } from "@weng-lab/genomebrowser-tracks/ruler";
 import { catalogTrack, trackTitle, trackUrl } from "./catalog";
 import type { CatalogDocument, CatalogTrack } from "./types";
 
@@ -59,6 +60,18 @@ export function buildTracks(
   options: BuildTracksOptions,
   geneTrackUrl: string | undefined,
 ): AnyTrackInstance[] {
+  // The coordinate axis, above everything else and not optional. Twenty signal
+  // tracks with no scale against them are unreadable, and the ruler is also how
+  // zooming works: the module marks its own area as the browser's zoom-drag
+  // surface, so a drag across it selects a region to zoom to while a drag
+  // anywhere else still pans. It sets its own height.
+  const ruler: AnyTrackInstance[] = [
+    rulerModule.create({
+      base: { id: "ruler", title: "Coordinates" },
+      config: {},
+    }),
+  ];
+
   const genes: AnyTrackInstance[] =
     options.geneTrack && geneTrackUrl
       ? [
@@ -125,5 +138,5 @@ export function buildTracks(
     });
   });
 
-  return [...genes, ...ccres, ...signals];
+  return [...ruler, ...genes, ...ccres, ...signals];
 }

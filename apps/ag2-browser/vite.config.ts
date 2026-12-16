@@ -42,6 +42,10 @@ const workspaceAliases = [
     replacement: source("../../packages/tracks/src/gene/index.ts"),
   },
   {
+    find: "@weng-lab/genomebrowser-tracks/ruler",
+    replacement: source("../../packages/tracks/src/ruler/index.ts"),
+  },
+  {
     find: "@weng-lab/genomebrowser-tracks/shared",
     replacement: source("../../packages/tracks/src/shared/index.ts"),
   },
