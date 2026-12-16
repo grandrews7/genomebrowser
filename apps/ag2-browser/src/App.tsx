@@ -206,10 +206,13 @@ export function App() {
    * Called from the handlers rather than an Effect on `selected`: the selection
    * is what the user changed, and the track list is the consequence, so doing
    * it here keeps the store and the state in step without a second render.
+   *
+   * Returns whether the store accepted the list, so a caller with something of
+   * its own to report knows whether it would be writing over a real error.
    */
   const applySelection = (next: number[], scale: boolean = sharedScale) => {
     setSelected(next);
-    if (catalog.status !== "ready") return;
+    if (catalog.status !== "ready") return true;
     const tracks = buildTracks(
       catalog.document,
       next,
@@ -225,6 +228,7 @@ export function App() {
     );
     const result = useTrackStore.getState().setTracks(tracks);
     setError(result.ok ? null : result.error);
+    return result.ok;
   };
 
   /**
@@ -248,14 +252,22 @@ export function App() {
       if (row === undefined) missing.push(trackId);
       else rows.push(row);
     }
-    if (missing.length > 0) {
+    // After applying, not before: applySelection reports the store's verdict
+    // through the same error line, so setting this first only to have it
+    // cleared a line later is how a half-working link came to say nothing at
+    // all. A real store error still wins - it is about the tracks that did
+    // load, which is the more urgent of the two.
+    const accepted = applySelection(rows.slice(0, MAX_SELECTED_TRACKS));
+    if (accepted && missing.length > 0) {
       setError(
         `${missing.length} track${missing.length === 1 ? "" : "s"} in this link ${
           missing.length === 1 ? "is" : "are"
-        } not in the catalog: ${missing.slice(0, 3).join(", ")}${missing.length > 3 ? ", …" : ""}`,
+        } not in the catalog, and ${missing.length === 1 ? "was" : "were"} left out: ` +
+          `${missing.slice(0, 3).join(", ")}${missing.length > 3 ? ", …" : ""}. ` +
+          `The corpus flags about 1,100 tracks as not reproducing what they claim to be, ` +
+          `and those are not offered here.`,
       );
     }
-    applySelection(rows.slice(0, MAX_SELECTED_TRACKS));
   }, [catalog, applySelection]);
 
   const toggleTrack = (index: number) => {
