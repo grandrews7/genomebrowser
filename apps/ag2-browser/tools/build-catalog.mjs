@@ -35,6 +35,24 @@ const FACETS = /** @type {const} */ ([
   ["pipeline", "pipeline"],
 ]);
 
+/**
+ * Tracks the corpus says not to use.
+ *
+ * `keep_for_fixed_reproduction` is the data generators' own verdict on whether
+ * a track reproduces what it claims to be. About 1,100 of 14,000 rows are `N`,
+ * and the reasons in `deviations_from_ag` are not cosmetic: 38 of them are
+ * `bigwig_strand_swapped`, which is a plus-strand signal filed under minus.
+ * One of those cost an afternoon - strong minus-strand RNA over HNF1A, a
+ * plus-strand gene, with nothing in the browser to suggest the file was
+ * mislabelled rather than the biology surprising.
+ *
+ * A picker that offers them as equals invites exactly that. They are dropped
+ * here, at the one place that reads the tables, so no later code has to
+ * remember. The rows stay in the TSVs for anyone reproducing AG2 itself, which
+ * is a different task from browsing it.
+ */
+const KEEP_COLUMN = "keep_for_fixed_reproduction";
+
 /** Where each organism's tracks live under `<prefix>/tracks/`. */
 const ASSEMBLY_DIRECTORIES = { human: "human_GRCh38", mouse: "mouse_mm10" };
 
@@ -66,10 +84,27 @@ function build(inputDirectory) {
   /** @type {Record<string, string>[]} */
   const rows = [];
   const sources = [];
+  let excluded = 0;
+  /** @type {Record<string, number>} */
+  const excludedReasons = {};
   for (const file of files) {
     const parsed = parseTsv(readFileSync(join(inputDirectory, file), "utf8"));
-    sources.push({ file: basename(file), rows: parsed.length });
-    rows.push(...parsed);
+    const kept = parsed.filter((row) => {
+      // A table without the column at all is a table from before the column
+      // existed; keeping its rows is better than silently emptying the catalog.
+      if (!(KEEP_COLUMN in row)) return true;
+      if ((row[KEEP_COLUMN] ?? "").trim() === "Y") return true;
+      excluded += 1;
+      const reason = (row.deviations_from_ag ?? "").trim() || "(no reason given)";
+      excludedReasons[reason] = (excludedReasons[reason] ?? 0) + 1;
+      return false;
+    });
+    sources.push({
+      file: basename(file),
+      rows: kept.length,
+      excluded: parsed.length - kept.length,
+    });
+    rows.push(...kept);
   }
   rows.sort((a, b) => (a.track_id < b.track_id ? -1 : a.track_id > b.track_id ? 1 : 0));
 
@@ -135,6 +170,7 @@ function build(inputDirectory) {
       prefix: "bulk/v1.0",
       tables: sources,
     },
+    excluded: { column: KEEP_COLUMN, tracks: excluded, reasons: excludedReasons },
     assemblyDirectories: ASSEMBLY_DIRECTORIES,
     assemblies: ASSEMBLIES,
     count: rows.length,
@@ -143,14 +179,14 @@ function build(inputDirectory) {
     fileOverrides,
     companions,
   };
-  return { catalog, rows };
+  return { catalog, rows, excluded, excludedReasons };
 }
 
 const [, , inputDirectory = "tools/tracks-tsv", ...rest] = process.argv;
 const outIndex = rest.indexOf("-o");
 const outPath = outIndex === -1 ? "public/catalog.json" : rest[outIndex + 1];
 
-const { catalog, rows } = build(inputDirectory);
+const { catalog, rows, excluded, excludedReasons } = build(inputDirectory);
 const json = JSON.stringify(catalog);
 mkdirSync(dirname(outPath), { recursive: true });
 writeFileSync(outPath, json);
@@ -162,6 +198,14 @@ process.stdout.write(
     `${(json.length / 1024).toFixed(0)} KB raw, ${(gzipped / 1024).toFixed(0)} KB gzipped, ` +
     `sha256:${digest}\n`,
 );
+process.stdout.write(
+  `  ${"excluded".padEnd(10)} ${String(excluded).padStart(5)} tracks where ${KEEP_COLUMN} is not Y\n`,
+);
+for (const [reason, n] of Object.entries(excludedReasons)
+  .sort((a, b) => b[1] - a[1])
+  .slice(0, 6)) {
+  process.stdout.write(`  ${"".padEnd(10)} ${String(n).padStart(5)} ${reason}\n`);
+}
 for (const [name, values] of Object.entries(catalog.dictionaries)) {
   process.stdout.write(`  ${name.padEnd(10)} ${String(values.length).padStart(5)} distinct\n`);
 }
