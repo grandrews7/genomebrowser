@@ -34,7 +34,13 @@ APP_REGION=${APP_REGION:-ap-northeast-2}            # the app's bucket, beside t
 CORPUS_BUCKET=${CORPUS_BUCKET:-lm-seoul-ag2-corpus} # exists; this script only reads and grants
 CORPUS_REGION=${CORPUS_REGION:-ap-northeast-2}
 CORPUS_PREFIX=${CORPUS_PREFIX:-bulk/v1.0}           # becomes the origin path
-SC_PREFIX=${SC_PREFIX:-sc/v0}                       # the single-cell collection
+# The single-cell collection, which is granted in the bucket policy but is NOT
+# an origin path. CloudFront appends the whole request URI to an origin path
+# rather than stripping the matched pattern, so `/tracks/*` works against
+# `/bulk/v1.0` only because `tracks/` is a real directory there. Nothing under
+# `sc/v0/` is called `sc`, so its origin takes no origin path at all and the
+# app asks for `/sc/v0/...`, making the URL path the key path.
+SC_PREFIX=${SC_PREFIX:-sc/v0}
 POOL_ID=${POOL_ID:-us-east-1_f8W9FlsHA}
 POOL_DOMAIN=${POOL_DOMAIN:-cherrydash-lm-9flsha.auth.us-east-1.amazoncognito.com}
 EDGE_ROLE=${EDGE_ROLE:-arn:aws:iam::902883117927:role/cherrydash-edge-auth-role}
@@ -133,7 +139,6 @@ if [[ $DIST == None || -z $DIST ]]; then
     {
       "Id": "sc",
       "DomainName": "$CORPUS_BUCKET.s3.$CORPUS_REGION.amazonaws.com",
-      "OriginPath": "/$SC_PREFIX",
       "S3OriginConfig": {"OriginAccessIdentity": ""},
       "OriginAccessControlId": "$CORPUS_OAC"
     }
@@ -194,9 +199,9 @@ if [[ $DIST != "<distribution-id>" ]]; then
   # what "all of it" is this year. It also inherits the SSO gate, so the new
   # path is gated in the same deployment that creates it.
   ADDED=$(python3 "$(dirname "$0")/reconcile-sc.py" \
-    "$WORK/live.json" "$WORK/next.json" "sc" "/$SC_PREFIX" "/sc/*")
+    "$WORK/live.json" "$WORK/next.json" "sc" "" "/sc/*")
   if [[ -n $ADDED ]]; then
-    say "distribution $DIST is missing: $ADDED"
+    say "distribution $DIST needs: $ADDED"
     ((APPLY)) || { say "the distribution config, reconciled:"; cat "$WORK/next.json" >&2; }
     change "" "${A[@]}" cloudfront update-distribution --id "$DIST" \
       --distribution-config "file://$WORK/next.json" --if-match "$ETAG" >/dev/null
@@ -384,7 +389,7 @@ say "browser: https://$DOMAIN/ (AWS SSO), app from s3://$BUCKET/,"
 say "  bulk tracks from s3://$CORPUS_BUCKET/$CORPUS_PREFIX/tracks/"
 say "  single-cell from s3://$CORPUS_BUCKET/$SC_PREFIX/"
 say "build and publish it with:"
-say "  VITE_CORPUS_BASE=/tracks VITE_SC_CORPUS_BASE=/sc \\"
+say "  VITE_CORPUS_BASE=/tracks VITE_SC_CORPUS_BASE=/$SC_PREFIX \\"
 say "    pnpm --filter @living-models/ag2-browser build"
 say "  aws s3 sync apps/ag2-browser/dist/ s3://$BUCKET/ --delete \\"
 say "    --exclude '.*' --exclude 'human_GRCh38/*' --exclude 'mouse_mm10/*' --exclude 'sc/*'"

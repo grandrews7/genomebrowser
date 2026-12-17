@@ -14,11 +14,21 @@ documented in living-models-research at
 | ----------- | ----------------------------------------------- | ---------------------------------------- |
 | `/`         | `ag2-browser-<account>` (new, private)          | disabled — the page changes every deploy |
 | `/tracks/*` | `lm-seoul-ag2-corpus`, origin path `/bulk/v1.0` | optimized — corpus objects are immutable |
-| `/sc/*`     | `lm-seoul-ag2-corpus`, origin path `/sc/v0`     | optimized — corpus objects are immutable |
+| `/sc/*`     | `lm-seoul-ag2-corpus`, **no origin path**       | optimized — corpus objects are immutable |
 
 The corpus is two collections under two prefixes, and a CloudFront origin takes
 one origin path, so each needs its own behaviour. They are otherwise identical:
 same bucket, same OAC, same cache policy, same `Compress: false`.
+
+**The single-cell origin takes no origin path, and that is not an oversight.**
+CloudFront _appends_ the whole request URI to the origin path; it does not strip
+the matched pattern. `/tracks/*` works against `/bulk/v1.0` only because
+`tracks/` is a real directory there, so the pattern coincides with a real key
+segment. Nothing under `sc/v0/` is called `sc` — the first segment is the
+dataset — so `/sc/zhu_cortex/x.fw` against an origin path of `/sc/v0` asks S3
+for `sc/v0/sc/zhu_cortex/x.fw` and 403s, every track, silently. With no origin
+path the URL path is the key path and the app asks for `/sc/v0/...` directly,
+which is why `VITE_SC_CORPUS_BASE` is `/sc/v0` and not `/sc`.
 
 Serving all of them from one distribution is the point, not a convenience:
 
@@ -69,7 +79,7 @@ Two things the pattern already learned the hard way, inherited here:
 
 ```sh
 pnpm --filter @living-models/ag2-browser catalog    # if the corpus changed
-VITE_CORPUS_BASE=/tracks VITE_SC_CORPUS_BASE=/sc \
+VITE_CORPUS_BASE=/tracks VITE_SC_CORPUS_BASE=/sc/v0 \
   pnpm --filter @living-models/ag2-browser build
 
 B=s3://ag2-browser-<account>
@@ -97,9 +107,10 @@ changed file is a new URL.
 
 `VITE_CORPUS_BASE=/tracks` is what points the reader at the second origin; left
 unset, the app reads tracks from its own origin root and finds nothing.
-`VITE_SC_CORPUS_BASE=/sc` does the same for the single-cell collection; left
+`VITE_SC_CORPUS_BASE=/sc/v0` does the same for the single-cell collection; left
 unset it falls back to `VITE_CORPUS_BASE`, which in a deployment means every
-pseudobulk resolves under `/tracks/` and 404s.
+pseudobulk resolves under `/tracks/` and 404s. Note the `/v0`: the prefix lives
+in this value rather than in the origin path, for the reason above.
 
 The `.*` exclude keeps `public/.gitignore`, which Vite copies into `dist/`,
 out of the bucket.
@@ -144,7 +155,7 @@ missing one fails exactly like a missing track:
 
 ```sh
 curl -r 0-127 -o /dev/null -w '%{http_code}\n' \
-  https://<domain>.cloudfront.net/sc/zhu_cortex/atac/figwig/<track>.fw   # 206
+  https://<domain>.cloudfront.net/sc/v0/zhu_cortex/atac/figwig/<track>.fw   # 206
 ```
 
 Conservation is the one thing not served from this distribution: phyloP and the

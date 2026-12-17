@@ -29,9 +29,17 @@ export const CORPUS_BASE = import.meta.env.VITE_CORPUS_BASE ?? "";
  * Public origin serving `<bucket>/sc/v0`, the single-cell pseudobulk tracks.
  *
  * A second origin because the two collections are different prefixes of the
- * bucket and one CloudFront origin path cannot cover both: `/tracks/*` maps to
- * `bulk/v1.0` and `/sc/*` to `sc/v0`. Everything true of `CORPUS_BASE` is true
- * here - range requests, no compression, the same gate.
+ * bucket and one CloudFront origin path cannot cover both. The two are not
+ * shaped alike, though, and the difference is easy to get backwards:
+ * CloudFront appends the whole request URI to an origin path rather than
+ * stripping the matched pattern, so `/tracks/*` works against an origin path
+ * of `/bulk/v1.0` only because `tracks/` is a real directory there. Nothing
+ * under `sc/v0/` is called `sc`, so that origin takes no origin path and this
+ * base carries the prefix instead - `/sc/v0`, not `/sc`. Set it to `/sc` and
+ * every track 403s, because CloudFront asks S3 for `sc/v0/sc/...`.
+ *
+ * Everything true of `CORPUS_BASE` is true here - range requests, no
+ * compression, the same gate.
  *
  * Left unset while `VITE_CORPUS_BASE` is set, single-cell tracks are left out
  * of the catalog's reach and selecting one is an error rather than an empty

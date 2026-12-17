@@ -23,6 +23,15 @@ gate to every behaviour, but it does so in a second `update-distribution`, and
 each takes minutes to propagate - so a behaviour added ungated would leave a
 window in which `/sc/*` serves corpus bytes to anyone who asks.
 
+The single-cell origin's origin path is **empty**, and that is not an oversight.
+CloudFront appends the whole request URI to the origin path; it does not strip
+the matched path pattern. `/tracks/*` works against `/bulk/v1.0` only because
+`tracks/` is a real directory there, so the pattern coincides with a real key
+segment. Nothing under `sc/v0/` is called `sc` - the first segment is the
+dataset - so `/sc/zhu_cortex/x.fw` against `/sc/v0` would ask for
+`sc/v0/sc/zhu_cortex/x.fw` and 403. With no origin path the URL path is the key
+path, and the app asks for `/sc/v0/zhu_cortex/x.fw` directly.
+
 Usage:
   reconcile-sc.py <live.json> <out.json> <origin-id> <origin-path> <path-pattern>
 
@@ -64,7 +73,8 @@ def main() -> int:
 
     origins = config["Origins"]
     items = origins["Items"]
-    if not any(o.get("Id") == origin_id for o in items):
+    existing = next((o for o in items if o.get("Id") == origin_id), None)
+    if existing is None:
         template = next(o for o in items if o["Id"] == source_origin_id)
         origin = copy.deepcopy(template)
         origin["Id"] = origin_id
@@ -72,6 +82,13 @@ def main() -> int:
         items.append(origin)
         origins["Quantity"] = len(items)
         added.append(f"origin {origin_id}")
+    elif existing.get("OriginPath", "") != origin_path:
+        # An origin path is corrected, not left alone, because getting it wrong
+        # is silent: CloudFront appends the whole request URI to it, so a stale
+        # one asks S3 for a key that does not exist and every track 403s.
+        was = existing.get("OriginPath", "")
+        existing["OriginPath"] = origin_path
+        added.append(f"origin {origin_id} path {was!r} -> {origin_path!r}")
 
     behaviours = config["CacheBehaviors"]
     patterns = behaviours["Items"]
