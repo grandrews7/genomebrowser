@@ -12,6 +12,7 @@ const PANEL_FACETS: { facet: FacetName; label: string }[] = [
   { facet: "dataset", label: "Source" },
   { facet: "cellSet", label: "Cell set" },
   { facet: "layer", label: "Representation" },
+  { facet: "integrity", label: "Data integrity" },
 ];
 
 /**
@@ -44,6 +45,20 @@ const VALUE_LABELS: Partial<Record<FacetName, Record<string, string>>> = {
   collection: {
     bulk: "Bulk",
     sc: "Single-cell pseudobulk",
+  },
+  /**
+   * Faults the corpus declares about its own tracks.
+   *
+   * These tracks are real data and are kept, but they are not what their names
+   * say: a `strand_swapped` minus track holds the plus strand's signal. They
+   * are not offered unless asked for, because a broken track picked by accident
+   * is worse than one that is missing - it looks like a result.
+   */
+  integrity: {
+    ok: "No known problem",
+    strand_swapped: "Plus/minus files swapped",
+    assay_label_wrong: "Assay mislabelled",
+    library_assay_mismatch: "Library/assay mismatch",
   },
   /**
    * Which cells a pseudobulk was taken over, and why that set.
@@ -80,6 +95,16 @@ const VALUE_LABELS: Partial<Record<FacetName, Record<string, string>>> = {
  */
 const DEFAULT_LAYER = "";
 
+/**
+ * The integrity shown unless the picker is told otherwise.
+ *
+ * The 56 flagged tracks are in the catalog so their faults can be demonstrated,
+ * not so they can be stumbled into. Starting on "No known problem" keeps them
+ * out of every ordinary search while leaving them one click away, and their
+ * titles say what is wrong with them once chosen.
+ */
+const DEFAULT_INTEGRITY = "ok";
+
 /** Values shown per facet before "show all". */
 const COLLAPSED_VALUES = 8;
 
@@ -110,6 +135,7 @@ export function TrackPicker({
   const [search, setSearch] = useState("");
   const [chosen, setChosen] = useState<Partial<Record<FacetName, string[]>>>({
     layer: [DEFAULT_LAYER],
+    integrity: [DEFAULT_INTEGRITY],
   });
   const [expanded, setExpanded] = useState<Partial<Record<FacetName, boolean>>>({});
 

@@ -213,6 +213,7 @@ export function catalogTrack(document: CatalogDocument, index: number): CatalogT
     index,
     trackId: document.columns.trackId[index],
     collection: value("collection"),
+    integrity: value("integrity"),
     organism: value("organism"),
     modality: value("modality"),
     assay: value("assay"),
@@ -246,12 +247,31 @@ function cellCountMarker(track: CatalogTrack): string {
   return track.nCells > 0 ? ` [${track.nCells.toLocaleString()} cells]` : "";
 }
 
+/**
+ * What the corpus says is wrong with a track, said in the title.
+ *
+ * A flagged track is on screen precisely to show its fault, so the title has to
+ * carry it: a strand-swapped minus track looks exactly like a correct one until
+ * something is compared against it, which is what made the HNF1A case cost an
+ * afternoon.
+ */
+const INTEGRITY_MARKERS: Record<string, string> = {
+  strand_swapped: " [strands swapped]",
+  assay_label_wrong: " [assay mislabelled]",
+  library_assay_mismatch: " [library/assay mismatch]",
+};
+
+function integrityMarker(track: CatalogTrack): string {
+  return INTEGRITY_MARKERS[track.integrity] ?? "";
+}
+
 /** What the track is called in the browser: the two facets that identify it. */
 export function trackTitle(track: CatalogTrack): string {
   const suffix = track.strand === "+" || track.strand === "-" ? ` (${track.strand})` : "";
   return (
     `${track.biosample} · ${track.assay}${suffix}` +
-    `${resolutionMarker(track)}${strandedMarker(track)}${cellCountMarker(track)}`
+    `${resolutionMarker(track)}${strandedMarker(track)}${cellCountMarker(track)}` +
+    `${integrityMarker(track)}`
   );
 }
 

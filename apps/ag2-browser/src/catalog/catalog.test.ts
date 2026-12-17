@@ -23,18 +23,20 @@ import { FACET_NAMES, type CatalogDocument, type FacetName } from "./types";
  * Row 4 is a methylation track whose file carries a suffix its id does not and
  * which has a companion file; row 5 is the mouse track; row 6 is a single-cell
  * pseudobulk, which is in the other collection and so resolves its path by the
- * other rule.
+ * other rule; row 7 is a track the corpus declares broken - its plus and minus
+ * files were written the wrong way round - kept so the fault can be shown.
  */
 function makeCatalog(): CatalogDocument {
   const dictionaries: Record<FacetName, string[]> = {
     collection: ["bulk", "sc"],
+    integrity: ["ok", "strand_swapped"],
     organism: ["human", "mouse"],
-    modality: ["atac", "tf_chip", "methylation"],
-    assay: ["ATAC-seq", "TF ChIP-seq CTCF", "WGBS", "scATAC-seq 10X"],
+    modality: ["atac", "tf_chip", "methylation", "rna_seq"],
+    assay: ["ATAC-seq", "TF ChIP-seq CTCF", "WGBS", "scATAC-seq 10X", "polyA plus RNA-seq"],
     biosample: ["K562", "GM12878", "liver", "cortical neuron"],
     condition: ["CL:0000001", "CL:0000002"],
-    dataset: ["encode_atac", "encode_chip", "wgbs_loyfer", "zhu_cortex"],
-    strand: [".", "+"],
+    dataset: ["encode_atac", "encode_chip", "wgbs_loyfer", "zhu_cortex", "encode_rna"],
+    strand: [".", "+", "-"],
     endedness: ["paired", "single"],
     layer: ["", "1bp"],
     split: ["train", "test"],
@@ -43,20 +45,21 @@ function makeCatalog(): CatalogDocument {
     cellSet: ["", "ag2"],
   };
   const columns = {
-    collection: [0, 0, 0, 0, 0, 0, 1],
-    organism: [0, 0, 0, 0, 0, 1, 0],
-    modality: [0, 0, 1, 1, 2, 0, 0],
-    assay: [0, 0, 1, 1, 2, 0, 3],
-    biosample: [0, 1, 0, 1, 2, 0, 3],
-    condition: [0, 1, 0, 1, 0, 1, 0],
-    dataset: [0, 0, 1, 1, 2, 0, 3],
-    strand: [0, 0, 0, 1, 0, 0, 0],
-    endedness: [0, 0, 1, 1, 0, 0, 0],
-    layer: [0, 0, 0, 1, 0, 0, 0],
-    split: [0, 0, 1, 0, 0, 0, 0],
-    pipeline: [0, 0, 0, 0, 1, 0, 2],
-    suspension: [0, 0, 0, 0, 0, 0, 1],
-    cellSet: [0, 0, 0, 0, 0, 0, 1],
+    collection: [0, 0, 0, 0, 0, 0, 1, 0],
+    integrity: [0, 0, 0, 0, 0, 0, 0, 1],
+    organism: [0, 0, 0, 0, 0, 1, 0, 0],
+    modality: [0, 0, 1, 1, 2, 0, 0, 3],
+    assay: [0, 0, 1, 1, 2, 0, 3, 4],
+    biosample: [0, 1, 0, 1, 2, 0, 3, 0],
+    condition: [0, 1, 0, 1, 0, 1, 0, 0],
+    dataset: [0, 0, 1, 1, 2, 0, 3, 4],
+    strand: [0, 0, 0, 1, 0, 0, 0, 2],
+    endedness: [0, 0, 1, 1, 0, 0, 0, 1],
+    layer: [0, 0, 0, 1, 0, 0, 0, 0],
+    split: [0, 0, 1, 0, 0, 0, 0, 0],
+    pipeline: [0, 0, 0, 0, 1, 0, 2, 0],
+    suspension: [0, 0, 0, 0, 0, 0, 1, 0],
+    cellSet: [0, 0, 0, 0, 0, 0, 1, 0],
     trackId: [
       "human.CL0000001.encode.ATACseq.paired.unstranded",
       "human.CL0000002.encode.ATACseq.paired.unstranded",
@@ -65,10 +68,11 @@ function makeCatalog(): CatalogDocument {
       "human.CL0000001.geo.WGBS.paired.unstranded",
       "mouse.CL0000002.encode.ATACseq.paired.unstranded",
       "human.UBERON0005343-CL0000679.zhu_cortex.scATAC-seq10X.nuclear.cellranger.ag2",
+      "human.EFO0001187.encode.polyA_plus_RNAseq.single.minus",
     ],
-    hasBigWig: [1, 1, 1, 0, 1, 1, 0],
-    nonzeroBases: [10, 20, 30, 40, 50, 60, 70],
-    nCells: [0, 0, 0, 0, 0, 0, 1717],
+    hasBigWig: [1, 1, 1, 0, 1, 1, 0, 1],
+    nonzeroBases: [10, 20, 30, 40, 50, 60, 70, 80],
+    nCells: [0, 0, 0, 0, 0, 0, 1717, 0],
   };
   return {
     version: 1,
@@ -80,7 +84,7 @@ function makeCatalog(): CatalogDocument {
     },
     assemblyDirectories: { human: "human_GRCh38", mouse: "mouse_mm10" },
     assemblies: { human: "GRCh38", mouse: "mm10" },
-    count: 7,
+    count: 8,
     dictionaries,
     columns,
     fileOverrides: { "4": "methylation/human.CL0000001.geo.WGBS.paired.unstranded.total.fw" },
@@ -93,7 +97,7 @@ const BASES = { bulk: "https://cdn.example/tracks", sc: "https://cdn.example/sc"
 
 describe("validateCatalog", () => {
   it("accepts a well-formed catalog and refuses structural damage", () => {
-    expect(validateCatalog(makeCatalog()).count).toBe(7);
+    expect(validateCatalog(makeCatalog()).count).toBe(8);
     expect(() => validateCatalog(null)).toThrow(CatalogError);
     expect(() => validateCatalog({ ...makeCatalog(), version: 2 })).toThrow(/version 2/);
 
@@ -102,7 +106,7 @@ describe("validateCatalog", () => {
     expect(() => validateCatalog(shortColumn)).toThrow(/column "modality" has 3 entries/);
 
     const badCode = makeCatalog();
-    badCode.columns.assay = [0, 0, 1, 1, 9, 0, 3];
+    badCode.columns.assay = [0, 0, 1, 1, 9, 0, 3, 4];
     expect(() => validateCatalog(badCode)).toThrow(/out-of-range code at row 4/);
 
     const badOverride = makeCatalog();
@@ -123,8 +127,8 @@ describe("selectTracks", () => {
   const document = makeCatalog();
 
   it("returns everything when nothing is chosen", () => {
-    expect(selectTracks(document, {})).toEqual([0, 1, 2, 3, 4, 5, 6]);
-    expect(selectTracks(document, { facets: { modality: [] } })).toHaveLength(7);
+    expect(selectTracks(document, {})).toEqual([0, 1, 2, 3, 4, 5, 6, 7]);
+    expect(selectTracks(document, { facets: { modality: [] } })).toHaveLength(8);
   });
 
   it("ORs values within a facet and ANDs across facets", () => {
@@ -151,7 +155,7 @@ describe("selectTracks", () => {
 
   it("searches the track id, assay and biosample, case-insensitively", () => {
     expect(selectTracks(document, { search: "ctcf" })).toEqual([2, 3]);
-    expect(selectTracks(document, { search: "K562" })).toEqual([0, 2, 5]);
+    expect(selectTracks(document, { search: "K562" })).toEqual([0, 2, 5, 7]);
     expect(selectTracks(document, { search: "  WGBS " })).toEqual([4]);
     expect(selectTracks(document, { search: "nothing" })).toEqual([]);
   });
@@ -171,6 +175,7 @@ describe("facetCounts", () => {
     expect(facetCounts(document, "modality", human)).toEqual(
       new Map([
         ["atac", 3],
+        ["rna_seq", 1],
         ["tf_chip", 2],
         ["methylation", 1],
       ]),
@@ -192,6 +197,7 @@ describe("facetCounts", () => {
     expect(panelCounts(document, "modality", query)).toEqual(
       new Map([
         ["atac", 3],
+        ["rna_seq", 1],
         ["tf_chip", 2],
         ["methylation", 1],
       ]),
@@ -204,6 +210,7 @@ describe("facetCounts", () => {
     expect(panelCounts(document, "modality", { facets: { organism: ["human"] } })).toEqual(
       new Map([
         ["atac", 3],
+        ["rna_seq", 1],
         ["tf_chip", 2],
         ["methylation", 1],
       ]),
@@ -215,7 +222,12 @@ describe("facetCounts", () => {
   });
 
   it("lists a facet's distinct values sorted for display", () => {
-    expect(facetValues(document, "modality")).toEqual(["atac", "methylation", "tf_chip"]);
+    expect(facetValues(document, "modality")).toEqual([
+      "atac",
+      "methylation",
+      "rna_seq",
+      "tf_chip",
+    ]);
   });
 });
 
@@ -253,7 +265,7 @@ describe("addressing", () => {
   });
 
   it("refuses a row index outside the catalog", () => {
-    expect(() => catalogTrack(document, 7)).toThrow(CatalogError);
+    expect(() => catalogTrack(document, 8)).toThrow(CatalogError);
     expect(() => catalogTrack(document, -1)).toThrow(CatalogError);
   });
 
@@ -306,6 +318,7 @@ describe("catalogTrack", () => {
       pipeline: "encode",
       suspension: "",
       cellSet: "",
+      integrity: "ok",
       nonzeroBases: 40,
       nCells: 0,
       hasBigWig: false,
@@ -321,6 +334,17 @@ describe("catalogTrack", () => {
       "cortical neuron · scATAC-seq 10X [1,717 cells]",
     );
     expect(trackTitle(catalogTrack(document, 0))).toBe("K562 · ATAC-seq");
+  });
+
+  it("says in the title what the corpus declares is wrong with a track", () => {
+    const document = makeCatalog();
+    // The whole point of keeping it: a swapped minus track is indistinguishable
+    // from a correct one until something is compared against it.
+    expect(trackTitle(catalogTrack(document, 7))).toBe(
+      "K562 · polyA plus RNA-seq (-) [strands swapped]",
+    );
+    expect(catalogTrack(document, 7).integrity).toBe("strand_swapped");
+    expect(catalogTrack(document, 0).integrity).toBe("ok");
   });
 
   it("titles a track by what identifies it, leaving the per-base one unmarked", () => {

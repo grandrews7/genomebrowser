@@ -48,6 +48,7 @@ import { basename, dirname, join } from "node:path";
  */
 const FACETS = /** @type {const} */ ([
   ["collection", "collection"],
+  ["integrity", "integrity"],
   ["dataset", "dataset"],
   ["organism", "organism"],
   ["modality", "modality"],
@@ -62,6 +63,35 @@ const FACETS = /** @type {const} */ ([
   ["suspension", "suspension"],
   ["cellSet", "cell_set"],
 ]);
+
+/**
+ * Deviations that mean a track is not what it says it is, and what to call each.
+ *
+ * The distinction this draws is between a track that is *different* and one
+ * that is *wrong*. `aligner_differs` is the common exclusion - 454 rows - and
+ * is a legitimate difference from AG2's pipeline, not an error. These three are
+ * errors: the file does not hold what its name claims. They are kept so the
+ * fault can be shown rather than only described, which is what finding the
+ * HNF1A minus-strand signal took.
+ *
+ * Matched as substrings because the column is a `;`-joined list and these
+ * appear beside other deviations - `files_by_rule;bigwig_strand_swapped` is 16
+ * of the 38 swapped rows.
+ */
+const KNOWN_PROBLEMS = /** @type {const} */ ([
+  ["bigwig_strand_swapped", "strand_swapped"],
+  ["ag_assay_label_wrong", "assay_label_wrong"],
+  ["library_assay_mismatch", "library_assay_mismatch"],
+]);
+
+/** The problem a row's deviations record, or "ok" where they record none. */
+function integrityOf(row) {
+  const deviations = row.deviations_from_ag ?? "";
+  for (const [needle, name] of KNOWN_PROBLEMS) {
+    if (deviations.includes(needle)) return name;
+  }
+  return "ok";
+}
 
 /**
  * Which rows the browser offers.
@@ -89,6 +119,12 @@ function excludeReason(row) {
   if (row.collection === "sc") return undefined;
   if ((row.keep_for_fixed_reproduction ?? "").trim() === "Y") return undefined;
   if (isDerivedMethylationLayer(row)) return undefined;
+  // A track known to be wrong is kept, not dropped. Excluding it leaves the
+  // fault undemonstrable: the HNF1A case was a minus-strand track carrying the
+  // plus strand's signal, and the only way to show that is to put it on screen
+  // beside a clean pair. The `integrity` facet says what is wrong with each,
+  // and the picker does not offer them unless asked.
+  if (integrityOf(row) !== "ok") return undefined;
   const deviations = (row.deviations_from_ag ?? "").trim();
   const flags = (row.flags ?? "").trim();
   return deviations || flags || "(no reason given)";
@@ -237,6 +273,7 @@ function build(input, scInput) {
   // means is recorded in the ontology and not in anything this app can see.
   for (const row of rows) {
     if (!row.biosample_name) row.biosample_name = row.condition ?? "";
+    row.integrity = integrityOf(row);
   }
   rows.sort((a, b) => (a.track_id < b.track_id ? -1 : a.track_id > b.track_id ? 1 : 0));
 
@@ -373,6 +410,10 @@ for (const [reason, n] of Object.entries(excludedReasons)
 for (const [name, values] of Object.entries(catalog.dictionaries)) {
   process.stdout.write(`  ${name.padEnd(10)} ${String(values.length).padStart(5)} distinct\n`);
 }
+const flagged = rows.filter((row) => row.integrity !== "ok").length;
+process.stdout.write(
+  `  ${"flagged".padEnd(10)} ${String(flagged).padStart(5)} tracks kept despite a known fault, to show it\n`,
+);
 process.stdout.write(
   `  ${"overrides".padEnd(10)} ${String(Object.keys(catalog.fileOverrides).length).padStart(5)} file paths not derivable from the id\n`,
 );

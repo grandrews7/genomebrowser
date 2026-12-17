@@ -17,6 +17,7 @@
 /** Facet columns, in the order the picker shows them. */
 export const FACET_NAMES = [
   "collection",
+  "integrity",
   "organism",
   "modality",
   "assay",
@@ -87,6 +88,15 @@ export type CatalogTrack = {
   trackId: string;
   /** Which prefix of the corpus holds this track's file: `bulk` or `sc`. */
   collection: string;
+  /**
+   * What is known to be wrong with this track, or "ok".
+   *
+   * Not a quality score: it records a fault the corpus itself declares, such as
+   * a file whose plus and minus strands were written the wrong way round. A
+   * track with one is still real data and is kept so the fault can be shown,
+   * but it is not what its name says it is.
+   */
+  integrity: string;
   organism: string;
   modality: string;
   assay: string;
