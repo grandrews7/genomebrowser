@@ -34,6 +34,7 @@ APP_REGION=${APP_REGION:-ap-northeast-2}            # the app's bucket, beside t
 CORPUS_BUCKET=${CORPUS_BUCKET:-lm-seoul-ag2-corpus} # exists; this script only reads and grants
 CORPUS_REGION=${CORPUS_REGION:-ap-northeast-2}
 CORPUS_PREFIX=${CORPUS_PREFIX:-bulk/v1.0}           # becomes the origin path
+SC_PREFIX=${SC_PREFIX:-sc/v0}                       # the single-cell collection
 POOL_ID=${POOL_ID:-us-east-1_f8W9FlsHA}
 POOL_DOMAIN=${POOL_DOMAIN:-cherrydash-lm-9flsha.auth.us-east-1.amazoncognito.com}
 EDGE_ROLE=${EDGE_ROLE:-arn:aws:iam::902883117927:role/cherrydash-edge-auth-role}
@@ -115,7 +116,7 @@ if [[ $DIST == None || -z $DIST ]]; then
   "DefaultRootObject": "index.html",
   "PriceClass": "PriceClass_100",
   "HttpVersion": "http2",
-  "Origins": {"Quantity": 2, "Items": [
+  "Origins": {"Quantity": 3, "Items": [
     {
       "Id": "app",
       "DomainName": "$BUCKET.s3.$APP_REGION.amazonaws.com",
@@ -128,6 +129,13 @@ if [[ $DIST == None || -z $DIST ]]; then
       "OriginPath": "/$CORPUS_PREFIX",
       "S3OriginConfig": {"OriginAccessIdentity": ""},
       "OriginAccessControlId": "$CORPUS_OAC"
+    },
+    {
+      "Id": "sc",
+      "DomainName": "$CORPUS_BUCKET.s3.$CORPUS_REGION.amazonaws.com",
+      "OriginPath": "/$SC_PREFIX",
+      "S3OriginConfig": {"OriginAccessIdentity": ""},
+      "OriginAccessControlId": "$CORPUS_OAC"
     }
   ]},
   "DefaultCacheBehavior": {
@@ -138,10 +146,19 @@ if [[ $DIST == None || -z $DIST ]]; then
     "CachePolicyId": "$CACHE_DISABLED",
     "Compress": true
   },
-  "CacheBehaviors": {"Quantity": 1, "Items": [
+  "CacheBehaviors": {"Quantity": 2, "Items": [
     {
       "PathPattern": "/tracks/*",
       "TargetOriginId": "corpus",
+      "ViewerProtocolPolicy": "redirect-to-https",
+      "AllowedMethods": {"Quantity": 2, "Items": ["GET", "HEAD"],
+        "CachedMethods": {"Quantity": 2, "Items": ["GET", "HEAD"]}},
+      "CachePolicyId": "$CACHE_OPTIMIZED",
+      "Compress": false
+    },
+    {
+      "PathPattern": "/sc/*",
+      "TargetOriginId": "sc",
       "ViewerProtocolPolicy": "redirect-to-https",
       "AllowedMethods": {"Quantity": 2, "Items": ["GET", "HEAD"],
         "CachedMethods": {"Quantity": 2, "Items": ["GET", "HEAD"]}},
@@ -155,6 +172,39 @@ JSON
     --distribution-config "file://$WORK/dist.json" --query Distribution.Id)
   ((APPLY)) || { say "the distribution:"; cat "$WORK/dist.json" >&2; }
 fi
+# ── a distribution made before the single-cell collection existed ──────────
+#
+# The block above runs only when there is no distribution yet, so one made
+# earlier has two origins and one behaviour, and would answer every `/sc/*`
+# request from the app bucket instead: a 200 holding index.html where the reader
+# expects figwig bytes, which renders an empty track and no error at all.
+#
+# Reconciling it is read-modify-write against the live config, so it adds only
+# what is missing, by origin id and path pattern, and leaves everything else as
+# it found it. Without --apply it prints the whole reconciled config and changes
+# nothing.
+if [[ $DIST != "<distribution-id>" ]]; then
+  "${A[@]}" cloudfront get-distribution-config --id "$DIST" \
+    --query DistributionConfig --output json >"$WORK/live.json"
+  ETAG=$("${A[@]}" cloudfront get-distribution-config --id "$DIST" --query ETag)
+  # Both additions are clones of what already serves the bulk corpus, with only
+  # the id, origin path and path pattern changed. UpdateDistribution rejects an
+  # origin written out by hand - it wants OriginCustomHeaders, ConnectionAttempts
+  # and more besides - and a clone carries all of it without this script knowing
+  # what "all of it" is this year. It also inherits the SSO gate, so the new
+  # path is gated in the same deployment that creates it.
+  ADDED=$(python3 "$(dirname "$0")/reconcile-sc.py" \
+    "$WORK/live.json" "$WORK/next.json" "sc" "/$SC_PREFIX" "/sc/*")
+  if [[ -n $ADDED ]]; then
+    say "distribution $DIST is missing: $ADDED"
+    ((APPLY)) || { say "the distribution config, reconciled:"; cat "$WORK/next.json" >&2; }
+    change "" "${A[@]}" cloudfront update-distribution --id "$DIST" \
+      --distribution-config "file://$WORK/next.json" --if-match "$ETAG" >/dev/null
+  else
+    say "distribution $DIST already serves /sc/*"
+  fi
+fi
+
 if ((APPLY)) || [[ $DIST != "<distribution-id>" ]]; then
   DOMAIN=$("${A[@]}" cloudfront get-distribution --id "$DIST" --query Distribution.DomainName)
   say "distribution $DIST, https://$DOMAIN/"
@@ -203,7 +253,8 @@ cat >"$WORK/corpus-stmt.json" <<JSON
 {"Sid": "AG2BrowserDistributionReads", "Effect": "Allow",
  "Principal": {"Service": "cloudfront.amazonaws.com"},
  "Action": "s3:GetObject",
- "Resource": "arn:aws:s3:::$CORPUS_BUCKET/$CORPUS_PREFIX/tracks/*",
+ "Resource": ["arn:aws:s3:::$CORPUS_BUCKET/$CORPUS_PREFIX/tracks/*",
+              "arn:aws:s3:::$CORPUS_BUCKET/$SC_PREFIX/*"],
  "Condition": {"StringEquals":
    {"AWS:SourceArn": "arn:aws:cloudfront::$ACCOUNT:distribution/$DIST"}}}
 JSON
@@ -329,10 +380,16 @@ json.dump(config, open(sys.argv[3], "w"))' "$WORK/cur.json" "$FN_ARN" "$WORK/gat
     --distribution-config "file://$WORK/gated.json" --query Distribution.Status >/dev/null
 fi
 
-say "browser: https://$DOMAIN/ (AWS SSO), app from s3://$BUCKET/, tracks from s3://$CORPUS_BUCKET/$CORPUS_PREFIX/tracks/"
+say "browser: https://$DOMAIN/ (AWS SSO), app from s3://$BUCKET/,"
+say "  bulk tracks from s3://$CORPUS_BUCKET/$CORPUS_PREFIX/tracks/"
+say "  single-cell from s3://$CORPUS_BUCKET/$SC_PREFIX/"
 say "build and publish it with:"
-say "  VITE_CORPUS_BASE=/tracks pnpm --filter @living-models/ag2-browser build"
-say "  aws s3 sync apps/ag2-browser/dist/ s3://$BUCKET/ --delete --exclude '.*' --exclude 'human_GRCh38/*' --exclude 'mouse_mm10/*'"
+say "  VITE_CORPUS_BASE=/tracks VITE_SC_CORPUS_BASE=/sc \\"
+say "    pnpm --filter @living-models/ag2-browser build"
+say "  aws s3 sync apps/ag2-browser/dist/ s3://$BUCKET/ --delete \\"
+say "    --exclude '.*' --exclude 'human_GRCh38/*' --exclude 'mouse_mm10/*' --exclude 'sc/*'"
 say "(the excludes keep tracks staged in public/ for local work out of the deploy;"
-say " the distribution serves those from the corpus, not from the app's bucket)"
+say " the distribution serves those from the corpus, not from the app's bucket."
+say " one exclude per staged directory - check du -sh dist/ before syncing, since"
+say " the bundle is about 800 KB and anything in megabytes is staged corpus)"
 ((APPLY)) || say "nothing was done: --apply does it"
