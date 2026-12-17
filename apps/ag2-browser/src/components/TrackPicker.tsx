@@ -5,10 +5,12 @@ import type { CatalogDocument, CatalogQuery, FacetName } from "../catalog/types"
 
 /** Facets the panel offers, in display order. Organism is fixed by the deployment. */
 const PANEL_FACETS: { facet: FacetName; label: string }[] = [
+  { facet: "collection", label: "Collection" },
   { facet: "modality", label: "Assay type" },
   { facet: "assay", label: "Assay" },
   { facet: "biosample", label: "Cell type or tissue" },
   { facet: "dataset", label: "Source" },
+  { facet: "cellSet", label: "Cell set" },
   { facet: "layer", label: "Representation" },
 ];
 
@@ -38,6 +40,28 @@ const VALUE_LABELS: Partial<Record<FacetName, Record<string, string>>> = {
     sliding128: "128 bp sliding",
     fraction: "Methylated fraction",
     depth: "Read depth",
+  },
+  collection: {
+    bulk: "Bulk",
+    sc: "Single-cell pseudobulk",
+  },
+  /**
+   * Which cells a pseudobulk was taken over, and why that set.
+   *
+   * `ag2` is the grouping AG2 itself trains on; the rest are cell sets this
+   * corpus added or that failed somebody's QC. They are all real tracks, so
+   * none is filtered out - but a track whose cells the authors removed is worth
+   * knowing about before reading it as evidence.
+   */
+  cellSet: {
+    "": "Bulk (not a pseudobulk)",
+    ag2: "AG2 cell set",
+    beyond_table2: "Beyond AG2's table 2",
+    author_qc_removed: "Removed by the authors' QC",
+    encode_qc_fail: "Failed ENCODE QC",
+    not_in_rna: "No RNA counterpart",
+    rna_low_genes: "Low gene count in RNA",
+    ag2_unmapped_label: "Label AG2 does not map",
   },
 };
 

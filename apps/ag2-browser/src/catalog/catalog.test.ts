@@ -11,6 +11,7 @@ import {
   selectedAssemblies,
   trackPath,
   trackTitle,
+  trackUrl,
   validateCatalog,
 } from "./catalog";
 import { FACET_NAMES, type CatalogDocument, type FacetName } from "./types";
@@ -20,34 +21,42 @@ import { FACET_NAMES, type CatalogDocument, type FacetName } from "./types";
  * code or an off-by-one in a column is visible in the fixture itself.
  *
  * Row 4 is a methylation track whose file carries a suffix its id does not and
- * which has a companion file; row 5 is the mouse track.
+ * which has a companion file; row 5 is the mouse track; row 6 is a single-cell
+ * pseudobulk, which is in the other collection and so resolves its path by the
+ * other rule.
  */
 function makeCatalog(): CatalogDocument {
   const dictionaries: Record<FacetName, string[]> = {
+    collection: ["bulk", "sc"],
     organism: ["human", "mouse"],
     modality: ["atac", "tf_chip", "methylation"],
-    assay: ["ATAC-seq", "TF ChIP-seq CTCF", "WGBS"],
-    biosample: ["K562", "GM12878", "liver"],
+    assay: ["ATAC-seq", "TF ChIP-seq CTCF", "WGBS", "scATAC-seq 10X"],
+    biosample: ["K562", "GM12878", "liver", "cortical neuron"],
     condition: ["CL:0000001", "CL:0000002"],
-    dataset: ["encode_atac", "encode_chip", "wgbs_loyfer"],
+    dataset: ["encode_atac", "encode_chip", "wgbs_loyfer", "zhu_cortex"],
     strand: [".", "+"],
     endedness: ["paired", "single"],
     layer: ["", "1bp"],
     split: ["train", "test"],
-    pipeline: ["encode", "geo"],
+    pipeline: ["encode", "geo", "cellranger"],
+    suspension: ["", "nuclear"],
+    cellSet: ["", "ag2"],
   };
   const columns = {
-    organism: [0, 0, 0, 0, 0, 1],
-    modality: [0, 0, 1, 1, 2, 0],
-    assay: [0, 0, 1, 1, 2, 0],
-    biosample: [0, 1, 0, 1, 2, 0],
-    condition: [0, 1, 0, 1, 0, 1],
-    dataset: [0, 0, 1, 1, 2, 0],
-    strand: [0, 0, 0, 1, 0, 0],
-    endedness: [0, 0, 1, 1, 0, 0],
-    layer: [0, 0, 0, 1, 0, 0],
-    split: [0, 0, 1, 0, 0, 0],
-    pipeline: [0, 0, 0, 0, 1, 0],
+    collection: [0, 0, 0, 0, 0, 0, 1],
+    organism: [0, 0, 0, 0, 0, 1, 0],
+    modality: [0, 0, 1, 1, 2, 0, 0],
+    assay: [0, 0, 1, 1, 2, 0, 3],
+    biosample: [0, 1, 0, 1, 2, 0, 3],
+    condition: [0, 1, 0, 1, 0, 1, 0],
+    dataset: [0, 0, 1, 1, 2, 0, 3],
+    strand: [0, 0, 0, 1, 0, 0, 0],
+    endedness: [0, 0, 1, 1, 0, 0, 0],
+    layer: [0, 0, 0, 1, 0, 0, 0],
+    split: [0, 0, 1, 0, 0, 0, 0],
+    pipeline: [0, 0, 0, 0, 1, 0, 2],
+    suspension: [0, 0, 0, 0, 0, 0, 1],
+    cellSet: [0, 0, 0, 0, 0, 0, 1],
     trackId: [
       "human.CL0000001.encode.ATACseq.paired.unstranded",
       "human.CL0000002.encode.ATACseq.paired.unstranded",
@@ -55,17 +64,23 @@ function makeCatalog(): CatalogDocument {
       "human.CL0000002.encode.TF_ChIPseq_CTCF.single.unstranded.1bp",
       "human.CL0000001.geo.WGBS.paired.unstranded",
       "mouse.CL0000002.encode.ATACseq.paired.unstranded",
+      "human.UBERON0005343-CL0000679.zhu_cortex.scATAC-seq10X.nuclear.cellranger.ag2",
     ],
-    hasBigWig: [1, 1, 1, 0, 1, 1],
-    nonzeroBases: [10, 20, 30, 40, 50, 60],
+    hasBigWig: [1, 1, 1, 0, 1, 1, 0],
+    nonzeroBases: [10, 20, 30, 40, 50, 60, 70],
+    nCells: [0, 0, 0, 0, 0, 0, 1717],
   };
   return {
     version: 1,
     generatedAt: "2026-12-15T00:00:00Z",
     source: { bucket: "test", prefix: "bulk/v1.0", tables: [] },
+    collections: {
+      bulk: { prefix: "bulk/v1.0/tracks", label: "Bulk" },
+      sc: { prefix: "sc/v0", label: "Single-cell pseudobulk" },
+    },
     assemblyDirectories: { human: "human_GRCh38", mouse: "mouse_mm10" },
     assemblies: { human: "GRCh38", mouse: "mm10" },
-    count: 6,
+    count: 7,
     dictionaries,
     columns,
     fileOverrides: { "4": "methylation/human.CL0000001.geo.WGBS.paired.unstranded.total.fw" },
@@ -73,9 +88,12 @@ function makeCatalog(): CatalogDocument {
   };
 }
 
+/** Where each collection is served from, for the URL tests. */
+const BASES = { bulk: "https://cdn.example/tracks", sc: "https://cdn.example/sc" };
+
 describe("validateCatalog", () => {
   it("accepts a well-formed catalog and refuses structural damage", () => {
-    expect(validateCatalog(makeCatalog()).count).toBe(6);
+    expect(validateCatalog(makeCatalog()).count).toBe(7);
     expect(() => validateCatalog(null)).toThrow(CatalogError);
     expect(() => validateCatalog({ ...makeCatalog(), version: 2 })).toThrow(/version 2/);
 
@@ -84,7 +102,7 @@ describe("validateCatalog", () => {
     expect(() => validateCatalog(shortColumn)).toThrow(/column "modality" has 3 entries/);
 
     const badCode = makeCatalog();
-    badCode.columns.assay = [0, 0, 1, 1, 9, 0];
+    badCode.columns.assay = [0, 0, 1, 1, 9, 0, 3];
     expect(() => validateCatalog(badCode)).toThrow(/out-of-range code at row 4/);
 
     const badOverride = makeCatalog();
@@ -105,18 +123,22 @@ describe("selectTracks", () => {
   const document = makeCatalog();
 
   it("returns everything when nothing is chosen", () => {
-    expect(selectTracks(document, {})).toEqual([0, 1, 2, 3, 4, 5]);
-    expect(selectTracks(document, { facets: { modality: [] } })).toHaveLength(6);
+    expect(selectTracks(document, {})).toEqual([0, 1, 2, 3, 4, 5, 6]);
+    expect(selectTracks(document, { facets: { modality: [] } })).toHaveLength(7);
   });
 
   it("ORs values within a facet and ANDs across facets", () => {
-    expect(selectTracks(document, { facets: { modality: ["atac"] } })).toEqual([0, 1, 5]);
+    expect(selectTracks(document, { facets: { modality: ["atac"] } })).toEqual([0, 1, 5, 6]);
     expect(selectTracks(document, { facets: { modality: ["atac", "methylation"] } })).toEqual([
-      0, 1, 4, 5,
+      0, 1, 4, 5, 6,
     ]);
+    // Row 6 is human ATAC too - a pseudobulk, which the collection facet is for.
     expect(selectTracks(document, { facets: { modality: ["atac"], organism: ["human"] } })).toEqual(
-      [0, 1],
+      [0, 1, 6],
     );
+    expect(
+      selectTracks(document, { facets: { modality: ["atac"], collection: ["bulk"] } }),
+    ).toEqual([0, 1, 5]);
     expect(
       selectTracks(document, { facets: { modality: ["atac"], biosample: ["liver"] } }),
     ).toEqual([]);
@@ -148,7 +170,7 @@ describe("facetCounts", () => {
     const human = selectTracks(document, { facets: { organism: ["human"] } });
     expect(facetCounts(document, "modality", human)).toEqual(
       new Map([
-        ["atac", 2],
+        ["atac", 3],
         ["tf_chip", 2],
         ["methylation", 1],
       ]),
@@ -169,7 +191,7 @@ describe("facetCounts", () => {
     // ticking them would give.
     expect(panelCounts(document, "modality", query)).toEqual(
       new Map([
-        ["atac", 2],
+        ["atac", 3],
         ["tf_chip", 2],
         ["methylation", 1],
       ]),
@@ -181,7 +203,7 @@ describe("facetCounts", () => {
     // The organism still applies, so the mouse ATAC track is not counted.
     expect(panelCounts(document, "modality", { facets: { organism: ["human"] } })).toEqual(
       new Map([
-        ["atac", 2],
+        ["atac", 3],
         ["tf_chip", 2],
         ["methylation", 1],
       ]),
@@ -224,15 +246,39 @@ describe("addressing", () => {
       "human_GRCh38/methylation/human.CL0000001.geo.WGBS.paired.unstranded.methylated.fw",
     );
     expect(companionPath(document, 0)).toBeUndefined();
-    expect(companionUrl(document, 4, "https://cdn.test/tracks/")).toBe(
-      "https://cdn.test/tracks/human_GRCh38/methylation/human.CL0000001.geo.WGBS.paired.unstranded.methylated.fw",
+    expect(companionUrl(document, 4, BASES)).toBe(
+      "https://cdn.example/tracks/human_GRCh38/methylation/human.CL0000001.geo.WGBS.paired.unstranded.methylated.fw",
     );
-    expect(companionUrl(document, 0, "https://cdn.test/tracks")).toBeUndefined();
+    expect(companionUrl(document, 0, BASES)).toBeUndefined();
   });
 
   it("refuses a row index outside the catalog", () => {
-    expect(() => catalogTrack(document, 6)).toThrow(CatalogError);
+    expect(() => catalogTrack(document, 7)).toThrow(CatalogError);
     expect(() => catalogTrack(document, -1)).toThrow(CatalogError);
+  });
+
+  it("derives a single-cell path by the other collection's rule", () => {
+    // The corpus's own spellings: the ontology pair gains a dash, the space in
+    // "scATAC-seq 10X" becomes an underscore, and the fields join with "__".
+    expect(trackPath(document, 6, ".fw")).toBe(
+      "zhu_cortex/atac/figwig/UBERON-0005343_CL-0000679__scATAC-seq_10X__nuclear__cellranger__ag2.fw",
+    );
+  });
+
+  it("sends each collection to its own origin", () => {
+    expect(trackUrl(document, 0, BASES)).toBe(
+      "https://cdn.example/tracks/human_GRCh38/atac/human.CL0000001.encode.ATACseq.paired.unstranded.fw",
+    );
+    expect(trackUrl(document, 6, BASES)).toBe(
+      "https://cdn.example/sc/zhu_cortex/atac/figwig/UBERON-0005343_CL-0000679__scATAC-seq_10X__nuclear__cellranger__ag2.fw",
+    );
+  });
+
+  it("refuses a collection with no origin rather than guessing one", () => {
+    // A wrong origin answers with the app's index.html, which renders an empty
+    // track and no error at all - worth a thrown error instead.
+    expect(() => trackUrl(document, 6, { bulk: BASES.bulk })).toThrow(CatalogError);
+    expect(() => trackUrl(document, 6, { bulk: BASES.bulk })).toThrow(/collection "sc"/);
   });
 
   it("reports the assemblies a selection spans", () => {
@@ -258,10 +304,23 @@ describe("catalogTrack", () => {
       layer: "1bp",
       split: "train",
       pipeline: "encode",
+      suspension: "",
+      cellSet: "",
       nonzeroBases: 40,
+      nCells: 0,
       hasBigWig: false,
       binSize: 0,
+      collection: "bulk",
     });
+  });
+
+  it("says how many cells a pseudobulk pooled, and nothing for a bulk track", () => {
+    const document = makeCatalog();
+    // 10 nuclei and 60,140 are drawn identically, so the count is in the title.
+    expect(trackTitle(catalogTrack(document, 6))).toBe(
+      "cortical neuron · scATAC-seq 10X [1,717 cells]",
+    );
+    expect(trackTitle(catalogTrack(document, 0))).toBe("K562 · ATAC-seq");
   });
 
   it("titles a track by what identifies it, leaving the per-base one unmarked", () => {

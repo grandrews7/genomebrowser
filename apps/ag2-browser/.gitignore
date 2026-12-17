@@ -1,7 +1,9 @@
 
-
 # Catalog inputs, copied from the bucket before `pnpm catalog`. Corpus data,
 # like public/ - fetched, never committed. `manifest/` is the single tracks.tsv
 # the corpus publishes now; `tracks-tsv/` the per-dataset tables it used to.
+# `sc-manifest/` is the single-cell corpus, which still publishes one table per
+# dataset under `sc/v0/<dataset>/tracks.tsv`.
 tools/tracks-tsv/
 tools/manifest/
+tools/sc-manifest/

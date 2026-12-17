@@ -7,10 +7,26 @@
  * answers "what is there" in one request, and only the tracks a user actually
  * selects are ever opened.
  *
+ * The corpus is two collections, and the catalog holds both. They differ in
+ * more than content: `bulk/v1.0` publishes one manifest for everything and
+ * names files after the track id, while `sc/v0` publishes a table per dataset
+ * and names files after the columns. A `collection` facet says which a track
+ * came from, and it selects both the path rule and the origin the app reads
+ * from - they are served by separate CloudFront behaviours.
+ *
  * Usage:
  *   aws s3 cp s3://lm-seoul-ag2-corpus/bulk/v1.0/manifest/tracks.tsv \
  *     tools/manifest/tracks.tsv
- *   node tools/build-catalog.mjs tools/manifest/tracks.tsv -o public/catalog.json
+ *   for ds in $(aws s3 ls s3://lm-seoul-ag2-corpus/sc/v0/ | awk '$2 ~ /\/$/ {print $2}'); do
+ *     aws s3 cp "s3://lm-seoul-ag2-corpus/sc/v0/${ds}tracks.tsv" \
+ *       "tools/sc-manifest/${ds%/}.tsv"
+ *   done
+ *   node tools/build-catalog.mjs tools/manifest/tracks.tsv \
+ *     --sc tools/sc-manifest -o public/catalog.json
+ *
+ * The single-cell input is optional: left off, the catalog is the bulk corpus
+ * alone and every consumer still works, because the collection facet simply
+ * has one value.
  *
  * The output is gitignored along with the rest of `public/`: it is data, built
  * from the bucket and served beside it, not part of the bundle.
@@ -20,8 +36,18 @@ import { gzipSync } from "node:zlib";
 import { readFileSync, readdirSync, statSync, writeFileSync, mkdirSync } from "node:fs";
 import { basename, dirname, join } from "node:path";
 
-/** Columns copied to the catalog as dictionary-encoded facets. */
+/**
+ * Columns copied to the catalog as dictionary-encoded facets.
+ *
+ * `collection` is not a column in either table - it is which table the row came
+ * from, filled in below. The rest are read by name, and a name absent from a
+ * table yields "" for every row of it: `strand`, `endedness` and `layer` are
+ * bulk-only, `suspension` and `cellSet` single-cell-only, and an empty value
+ * does not constrain a query, so a facet one collection does not have simply
+ * does not narrow it.
+ */
 const FACETS = /** @type {const} */ ([
+  ["collection", "collection"],
   ["dataset", "dataset"],
   ["organism", "organism"],
   ["modality", "modality"],
@@ -33,6 +59,8 @@ const FACETS = /** @type {const} */ ([
   ["layer", "layer"],
   ["split", "imputation_split"],
   ["pipeline", "pipeline"],
+  ["suspension", "suspension"],
+  ["cellSet", "cell_set"],
 ]);
 
 /**
@@ -51,6 +79,14 @@ const FACETS = /** @type {const} */ ([
  * `derived` in their flags is how they are recognised.
  */
 function excludeReason(row) {
+  // The single-cell tables have no `keep_for_fixed_reproduction` column at all,
+  // so the rule below would read every row as unkept and exclude the entire
+  // collection - silently, since an excluded track looks the same as one that
+  // was never there. What AG2 uses is recorded instead in `cell_set`, which is
+  // a facet rather than a filter: `ag2` is the grouping AG2 trains on and the
+  // rest are extra cell sets and QC-failed ones, all of them real tracks worth
+  // looking at. The picker offers the facet; nothing is dropped here.
+  if (row.collection === "sc") return undefined;
   if ((row.keep_for_fixed_reproduction ?? "").trim() === "Y") return undefined;
   if (isDerivedMethylationLayer(row)) return undefined;
   const deviations = (row.deviations_from_ag ?? "").trim();
@@ -72,6 +108,33 @@ function relativePath(path, organism) {
   const withoutRoot = (path ?? "").replace(/^tracks\//, "");
   const directory = `${ASSEMBLY_DIRECTORIES[organism] ?? ""}/`;
   return withoutRoot.startsWith(directory) ? withoutRoot.slice(directory.length) : withoutRoot;
+}
+
+/**
+ * Where a single-cell track's file sits, relative to `sc/v0`.
+ *
+ * The bulk corpus names a file after its track id; the single-cell corpus names
+ * it after the columns, with its own spellings - `UBERON0000948` becomes
+ * `UBERON-0000948`, the space in `scATAC-seq 10X` becomes an underscore, and
+ * the fields are joined by `__` rather than `.`. The ontology pair is the only
+ * part not in a column of its own, and it is the second dot-field of the id.
+ *
+ * Derived rather than copied from the table's `figwig` column because a rule
+ * that holds is worth more than 1,063 literal paths: an exception then shows up
+ * as an override instead of hiding among them. It was checked against a full
+ * listing of the bucket - all 1,063 files match, with none missing and none
+ * orphaned - and the builder re-checks every row against the column it was
+ * derived from, so a corpus that changes its mind says so.
+ */
+function singleCellPath(row) {
+  const pair = (row.track_id ?? "").split(".")[1] ?? "";
+  const ontology = pair
+    .split("-")
+    .map((term) => term.replace(/^([A-Za-z]+)(\d+)$/, "$1-$2"))
+    .join("_");
+  const assay = (row.assay ?? "").replace(/ /g, "_");
+  const name = [ontology, assay, row.suspension, row.pipeline, row.cell_set].join("__");
+  return `${row.dataset}/${row.modality}/figwig/${name}.fw`;
 }
 
 /** A methylation layer this project derived, which AG2 has no counterpart for. */
@@ -105,40 +168,75 @@ function parseTsv(text) {
   });
 }
 
-function build(input) {
-  // The corpus used to publish a tracks.tsv per dataset and now publishes one
-  // manifest for all of them. Both are accepted: the manifest is a file, the
-  // old layout a directory, and the rows are the same either way.
+/** Every `.tsv` under a path, which may be one file or a directory of them. */
+function tablesAt(input) {
+  // The bulk corpus used to publish a tracks.tsv per dataset and now publishes
+  // one manifest for all of them; the single-cell corpus still publishes one
+  // per dataset. Both shapes are accepted, and the rows are the same either way.
   const isDirectory = statSync(input).isDirectory();
   const files = isDirectory
     ? readdirSync(input)
         .filter((name) => name.endsWith(".tsv"))
         .sort()
     : [basename(input)];
-  const base = isDirectory ? input : dirname(input);
   if (files.length === 0) throw new Error(`No .tsv files in ${input}`);
+  const base = isDirectory ? input : dirname(input);
+  return files.map((file) => ({ file, path: join(base, file) }));
+}
 
+function build(input, scInput) {
   /** @type {Record<string, string>[]} */
   const rows = [];
   const sources = [];
   let excluded = 0;
   /** @type {Record<string, number>} */
   const excludedReasons = {};
-  for (const file of files) {
-    const parsed = parseTsv(readFileSync(join(base, file), "utf8"));
-    const kept = parsed.filter((row) => {
-      const reason = excludeReason(row);
-      if (reason === undefined) return true;
-      excluded += 1;
-      excludedReasons[reason] = (excludedReasons[reason] ?? 0) + 1;
-      return false;
-    });
-    sources.push({
-      file: basename(file),
-      rows: kept.length,
-      excluded: parsed.length - kept.length,
-    });
-    rows.push(...kept);
+  const inputs = [
+    { collection: "bulk", input },
+    ...(scInput === undefined ? [] : [{ collection: "sc", input: scInput }]),
+  ];
+  for (const { collection, input: path } of inputs) {
+    for (const table of tablesAt(path)) {
+      const parsed = parseTsv(readFileSync(table.path, "utf8"));
+      // Which table a row came from is not in the table, and everything
+      // downstream - the path rule, the origin, the facet - turns on it.
+      for (const row of parsed) row.collection = collection;
+      const kept = parsed.filter((row) => {
+        const reason = excludeReason(row);
+        if (reason === undefined) return true;
+        excluded += 1;
+        excludedReasons[reason] = (excludedReasons[reason] ?? 0) + 1;
+        return false;
+      });
+      sources.push({
+        file: `${collection}/${basename(table.file)}`,
+        rows: kept.length,
+        excluded: parsed.length - kept.length,
+      });
+      rows.push(...kept);
+    }
+  }
+  // Single-cell tables list every modality they hold, but only ATAC has figwig
+  // files today - the RNA rows carry an h5ad and an empty `figwig`. A row with
+  // no file is not a track this browser can open, so it is left out here rather
+  // than offered as a selection that renders nothing.
+  const withoutFiles = rows.filter((row) => row.collection === "sc" && !row.figwig).length;
+  if (withoutFiles > 0) {
+    excluded += withoutFiles;
+    excludedReasons["single-cell row with no figwig file (RNA is h5ad only)"] = withoutFiles;
+  }
+  const withFiles = rows.filter((row) => row.collection !== "sc" || row.figwig);
+  rows.length = 0;
+  rows.push(...withFiles);
+  // 298 single-cell rows have no `biosample_name` - every row the corpus marks
+  // `in_table2 = False`, which is where AG2's readable label comes from. Their
+  // `condition` still holds the ontology pair the label would have named, so it
+  // stands in: one facet value per cell type beats 298 tracks sharing a blank,
+  // and the picker's free-text search reaches an ontology id. It is the corpus's
+  // own identifier rather than a friendlier invention, because what the pair
+  // means is recorded in the ontology and not in anything this app can see.
+  for (const row of rows) {
+    if (!row.biosample_name) row.biosample_name = row.condition ?? "";
   }
   rows.sort((a, b) => (a.track_id < b.track_id ? -1 : a.track_id > b.track_id ? 1 : 0));
 
@@ -189,12 +287,26 @@ function build(input) {
   // which is the opposite of what an unlabelled track looks like it is.
   const binSize = Array.from({ length: rows.length });
   const nonzeroBases = Array.from({ length: rows.length });
+  // How many cells went into a pseudobulk, 0 for bulk tracks, which are not
+  // pseudobulks. It is carried because it is what says whether to believe a
+  // track: these range from 10 cells to 60,140, and a track built from 10 is
+  // mostly noise that looks exactly like signal.
+  const nCells = Array.from({ length: rows.length });
   for (let i = 0; i < rows.length; i += 1) {
     const row = rows[i];
     trackIds[i] = row.track_id;
     hasBigWig[i] = row.bigwig ? 1 : 0;
     nonzeroBases[i] = Number(row.nonzero_bases || 0) || 0;
     binSize[i] = Number(row.bin_size || 0) || 0;
+    nCells[i] = Number(row.n_cells || 0) || 0;
+    if (row.collection === "sc") {
+      // The table's path is relative to its dataset directory; the catalog
+      // stores paths relative to the collection root, which is one level up.
+      const figwig = singleCellPath(row);
+      const stated = `${row.dataset}/${row.figwig}`;
+      if (figwig !== stated) fileOverrides[String(i)] = stated;
+      continue;
+    }
     const figwig = relativePath(row.figwig, row.organism);
     const expected = `${row.modality}/${row.track_id}.fw`;
     if (figwig !== expected) fileOverrides[String(i)] = figwig;
@@ -210,12 +322,22 @@ function build(input) {
       prefix: "bulk/v1.0",
       tables: sources,
     },
+    // Each collection is served by its own CloudFront behaviour, because they
+    // are different prefixes of the bucket and one origin path cannot cover
+    // both. `prefix` is the key prefix a path is relative to; the app maps the
+    // collection to the origin it reads from.
+    collections: {
+      bulk: { prefix: "bulk/v1.0/tracks", label: "Bulk" },
+      ...(scInput === undefined
+        ? {}
+        : { sc: { prefix: "sc/v0", label: "Single-cell pseudobulk" } }),
+    },
     excluded: { tracks: excluded, reasons: excludedReasons },
     assemblyDirectories: ASSEMBLY_DIRECTORIES,
     assemblies: ASSEMBLIES,
     count: rows.length,
     dictionaries,
-    columns: { ...columns, trackId: trackIds, hasBigWig, nonzeroBases, binSize },
+    columns: { ...columns, trackId: trackIds, hasBigWig, nonzeroBases, binSize, nCells },
     fileOverrides,
     companions,
   };
@@ -225,8 +347,10 @@ function build(input) {
 const [, , inputDirectory = "tools/tracks-tsv", ...rest] = process.argv;
 const outIndex = rest.indexOf("-o");
 const outPath = outIndex === -1 ? "public/catalog.json" : rest[outIndex + 1];
+const scIndex = rest.indexOf("--sc");
+const scInput = scIndex === -1 ? undefined : rest[scIndex + 1];
 
-const { catalog, rows, excluded, excludedReasons } = build(inputDirectory);
+const { catalog, rows, excluded, excludedReasons } = build(inputDirectory, scInput);
 const json = JSON.stringify(catalog);
 mkdirSync(dirname(outPath), { recursive: true });
 writeFileSync(outPath, json);

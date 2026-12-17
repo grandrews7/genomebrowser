@@ -8,7 +8,7 @@ import type { CatalogDocument } from "./types";
  */
 const noTracks = { columns: { trackId: [] } } as unknown as CatalogDocument;
 
-const options = { base: "/tracks", height: 50, sharedScale: true };
+const options = { bases: { bulk: "/tracks", sc: "/sc" }, height: 50, sharedScale: true };
 
 describe("buildTracks", () => {
   it("puts the coordinate ruler first, even with nothing selected", () => {

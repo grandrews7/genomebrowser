@@ -212,6 +212,7 @@ export function catalogTrack(document: CatalogDocument, index: number): CatalogT
   return {
     index,
     trackId: document.columns.trackId[index],
+    collection: value("collection"),
     organism: value("organism"),
     modality: value("modality"),
     assay: value("assay"),
@@ -223,17 +224,35 @@ export function catalogTrack(document: CatalogDocument, index: number): CatalogT
     layer: value("layer"),
     split: value("split"),
     pipeline: value("pipeline"),
+    suspension: value("suspension"),
+    cellSet: value("cellSet"),
     nonzeroBases: document.columns.nonzeroBases[index],
     hasBigWig: document.columns.hasBigWig[index] === 1,
     // Absent in a catalog built before the manifest carried a bin size.
     binSize: document.columns.binSize?.[index] ?? 0,
+    // Absent in a catalog built before the single-cell collection existed.
+    nCells: document.columns.nCells?.[index] ?? 0,
   };
+}
+
+/**
+ * How many cells a pseudobulk pooled, which is what says whether to believe it.
+ *
+ * These range from 10 cells to 60,140, with a median of 446, and a track from
+ * 10 nuclei is mostly noise drawn exactly like signal. Bulk tracks are not
+ * pseudobulks and carry 0, which is not shown.
+ */
+function cellCountMarker(track: CatalogTrack): string {
+  return track.nCells > 0 ? ` [${track.nCells.toLocaleString()} cells]` : "";
 }
 
 /** What the track is called in the browser: the two facets that identify it. */
 export function trackTitle(track: CatalogTrack): string {
   const suffix = track.strand === "+" || track.strand === "-" ? ` (${track.strand})` : "";
-  return `${track.biosample} · ${track.assay}${suffix}${resolutionMarker(track)}${strandedMarker(track)}`;
+  return (
+    `${track.biosample} · ${track.assay}${suffix}` +
+    `${resolutionMarker(track)}${strandedMarker(track)}${cellCountMarker(track)}`
+  );
 }
 
 /**
@@ -272,13 +291,65 @@ function strandedMarker(track: CatalogTrack): string {
   return track.trackId.endsWith(".stranded") ? " [stranded]" : "";
 }
 
-/** The track's path under `<prefix>/tracks/`, without a leading slash. */
+/** Which prefix of the corpus holds a track's file. */
+export function trackCollection(document: CatalogDocument, index: number): string {
+  return document.dictionaries.collection[document.columns.collection[index]];
+}
+
+/**
+ * Where a single-cell track's file sits, relative to the collection root.
+ *
+ * The same rule `tools/build-catalog.mjs` derives the path by, and it has to
+ * stay the same rule: the builder compares its own derivation against the
+ * table's `figwig` column and records an override where they disagree, so a
+ * path this function gets wrong is a path no override covers. The bulk rule
+ * below works the same way, which is why both live in code rather than in
+ * 14,000 stored strings.
+ *
+ * The spellings are the corpus's own: `UBERON0000948` becomes `UBERON-0000948`,
+ * the space in `scATAC-seq 10X` becomes an underscore, and the fields join with
+ * `__`. The ontology pair is the second dot-field of the track id, the only
+ * part with no column of its own.
+ */
+function singleCellPath(
+  document: CatalogDocument,
+  index: number,
+  extension: ".fw" | ".bw",
+): string {
+  const value = (facet: FacetName) => document.dictionaries[facet][document.columns[facet][index]];
+  const pair = document.columns.trackId[index].split(".")[1] ?? "";
+  const ontology = pair
+    .split("-")
+    .map((term) => term.replace(/^([A-Za-z]+)(\d+)$/, "$1-$2"))
+    .join("_");
+  const name = [
+    ontology,
+    value("assay").replace(/ /g, "_"),
+    value("suspension"),
+    value("pipeline"),
+    value("cellSet"),
+  ].join("__");
+  return `${value("dataset")}/${value("modality")}/figwig/${name}${extension}`;
+}
+
+/**
+ * The track's path within its collection, without a leading slash.
+ *
+ * A path alone does not locate a file: the two collections are different
+ * prefixes of the bucket served by different origins, so `trackUrl` pairs this
+ * with the base for `trackCollection(document, index)`.
+ */
 export function trackPath(
   document: CatalogDocument,
   index: number,
   extension: ".fw" | ".bw",
 ): string {
   const override = document.fileOverrides[String(index)];
+  if (trackCollection(document, index) === "sc") {
+    return override === undefined
+      ? singleCellPath(document, index, extension)
+      : override.replace(/\.fw$/, extension);
+  }
   const organism = document.dictionaries.organism[document.columns.organism[index]];
   const directory = document.assemblyDirectories[organism];
   if (directory === undefined) {
@@ -292,18 +363,34 @@ export function trackPath(
 }
 
 /**
- * The URL the reader opens, given where the corpus is served from.
+ * Where each collection is served from: its public origin, by collection name.
  *
- * `base` is the public origin for `<bucket>/<prefix>/tracks` - a CloudFront
- * distribution in front of the bucket, since the bucket itself is private and
- * these formats need range requests with CORS.
+ * Both are CloudFront behaviours on one distribution, since the bucket is
+ * private and these formats need range requests with CORS. They are separate
+ * behaviours because they are separate key prefixes and one origin path cannot
+ * cover both.
+ */
+export type CorpusBases = Readonly<Record<string, string>>;
+
+/**
+ * The URL the reader opens, given where each collection is served from.
+ *
+ * Throws rather than guessing when a collection has no base: a wrong origin
+ * answers with the app's `index.html` instead of track bytes, which renders an
+ * empty track and no error - the most expensive failure in this codebase to
+ * diagnose.
  */
 export function trackUrl(
   document: CatalogDocument,
   index: number,
-  base: string,
+  bases: CorpusBases,
   extension: ".fw" | ".bw" = ".fw",
 ): string {
+  const collection = trackCollection(document, index);
+  const base = bases[collection];
+  if (base === undefined) {
+    throw new CatalogError(`No corpus origin configured for collection "${collection}"`);
+  }
   return `${base.replace(/\/$/, "")}/${trackPath(document, index, extension)}`;
 }
 
@@ -329,15 +416,21 @@ export function companionPath(
   return `${directory}/${companion.replace(/\.fw$/, extension)}`;
 }
 
-/** As `trackUrl`, for the companion file. */
+/** As `trackUrl`, for the companion file. Methylation is bulk-only. */
 export function companionUrl(
   document: CatalogDocument,
   index: number,
-  base: string,
+  bases: CorpusBases,
   extension: ".fw" | ".bw" = ".fw",
 ): string | undefined {
   const path = companionPath(document, index, extension);
-  return path === undefined ? undefined : `${base.replace(/\/$/, "")}/${path}`;
+  if (path === undefined) return undefined;
+  const collection = trackCollection(document, index);
+  const base = bases[collection];
+  if (base === undefined) {
+    throw new CatalogError(`No corpus origin configured for collection "${collection}"`);
+  }
+  return `${base.replace(/\/$/, "")}/${path}`;
 }
 
 /** Every assembly the selection spans. One is required; more is a mixed selection. */

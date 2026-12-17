@@ -12,7 +12,7 @@ import { dynseqModule } from "@weng-lab/genomebrowser-tracks/dynseq";
 import { figWigModule } from "@weng-lab/genomebrowser-tracks/figwig";
 import { geneModule } from "@weng-lab/genomebrowser-tracks/gene";
 import { rulerModule } from "@weng-lab/genomebrowser-tracks/ruler";
-import { catalogTrack, trackTitle, trackUrl } from "./catalog";
+import { catalogTrack, trackTitle, trackUrl, type CorpusBases } from "./catalog";
 import type { CatalogDocument, CatalogTrack } from "./types";
 
 /** Signal colour per modality, so a stack of tracks reads by assay at a glance. */
@@ -34,7 +34,8 @@ export function trackColor(track: CatalogTrack): string {
 }
 
 export type BuildTracksOptions = {
-  base: string;
+  /** Public origin per collection: where `bulk` and `sc` tracks are each served. */
+  bases: CorpusBases;
   height: number;
   geneTrack?: { release: string; height: number };
   /** ENCODE cCREs, drawn under the gene models. */
@@ -157,7 +158,7 @@ export function buildTracks(
         color: trackColor(track),
       },
       config: {
-        url: trackUrl(document, index, options.base),
+        url: trackUrl(document, index, options.bases),
         fillWithZero: true,
         mirror: mirrored(track),
         // Grouped by assay and layer rather than by modality: H3K4me3 and

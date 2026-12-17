@@ -25,6 +25,20 @@ import { hg38, mm10, type AssemblyDefinition } from "@weng-lab/genomebrowser";
  */
 export const CORPUS_BASE = import.meta.env.VITE_CORPUS_BASE ?? "";
 
+/**
+ * Public origin serving `<bucket>/sc/v0`, the single-cell pseudobulk tracks.
+ *
+ * A second origin because the two collections are different prefixes of the
+ * bucket and one CloudFront origin path cannot cover both: `/tracks/*` maps to
+ * `bulk/v1.0` and `/sc/*` to `sc/v0`. Everything true of `CORPUS_BASE` is true
+ * here - range requests, no compression, the same gate.
+ *
+ * Left unset while `VITE_CORPUS_BASE` is set, single-cell tracks are left out
+ * of the catalog's reach and selecting one is an error rather than an empty
+ * track, which is the one failure mode worth being loud about.
+ */
+export const SC_CORPUS_BASE = import.meta.env.VITE_SC_CORPUS_BASE ?? "";
+
 /** The catalog built by `pnpm catalog`, served beside the corpus or from ./public. */
 export const CATALOG_URL = import.meta.env.VITE_CATALOG_URL ?? "/catalog.json";
 

@@ -32,6 +32,7 @@ import {
   PHYLOP_TRACK_URLS,
   TWO_BIT_URLS,
   CORPUS_BASE,
+  SC_CORPUS_BASE,
   GENCODE_RELEASE,
   GENE_TRACK_HEIGHT,
   INITIAL_REGION,
@@ -51,10 +52,23 @@ const MARGIN_WIDTH = 150;
  * same-origin request, so a configured base of "/" - which is what serving
  * files from ./public during development means - has to become absolute here.
  */
-const corpusBase = new URL(
-  CORPUS_BASE === "" ? "/" : CORPUS_BASE,
-  window.location.href,
-).href.replace(/\/$/, "");
+const absolute = (base: string) =>
+  new URL(base === "" ? "/" : base, window.location.href).href.replace(/\/$/, "");
+
+const corpusBase = absolute(CORPUS_BASE);
+
+/**
+ * Where each collection's files are served from.
+ *
+ * Single-cell falls back to the bulk origin only when nothing is configured for
+ * it, which is the development case: both collections staged under ./public and
+ * served from the page. In a deployment they are separate behaviours and
+ * `VITE_SC_CORPUS_BASE` names the second one.
+ */
+const corpusBases = {
+  bulk: corpusBase,
+  sc: absolute(SC_CORPUS_BASE === "" ? CORPUS_BASE : SC_CORPUS_BASE),
+};
 
 const assembly = ASSEMBLIES[ORGANISM];
 if (assembly === undefined) {
@@ -217,7 +231,7 @@ export function App() {
       catalog.document,
       next,
       {
-        base: corpusBase,
+        bases: corpusBases,
         height: TRACK_HEIGHT,
         geneTrack: geneTrackOptions,
         ccreTrack: ccreTrackOptions,

@@ -16,6 +16,7 @@
 
 /** Facet columns, in the order the picker shows them. */
 export const FACET_NAMES = [
+  "collection",
   "organism",
   "modality",
   "assay",
@@ -27,6 +28,8 @@ export const FACET_NAMES = [
   "layer",
   "split",
   "pipeline",
+  "suspension",
+  "cellSet",
 ] as const;
 
 export type FacetName = (typeof FACET_NAMES)[number];
@@ -40,6 +43,16 @@ export type CatalogDocument = {
     prefix: string;
     tables: { file: string; rows: number }[];
   };
+  /**
+   * The corpus's collections: which prefix of the bucket a track's file is
+   * under, and what to call it.
+   *
+   * `bulk` and `sc` are different prefixes served by different CloudFront
+   * behaviours, so a path alone does not locate a file - the collection says
+   * which origin to ask. A catalog built without the single-cell input has only
+   * `bulk`, and everything still works.
+   */
+  collections: Record<string, { prefix: string; label: string }>;
   /** Organism to the directory under `<prefix>/tracks/` holding its files. */
   assemblyDirectories: Record<string, string>;
   /** Organism to the assembly its coordinates are in. */
@@ -52,6 +65,8 @@ export type CatalogDocument = {
     nonzeroBases: number[];
     /** Bases per value, where the table says; 0 where it does not. */
     binSize?: number[];
+    /** Cells pooled into a pseudobulk; 0 for bulk tracks, which are not one. */
+    nCells?: number[];
   };
   /** Row index, as a string key, to the file path to use instead of the derived one. */
   fileOverrides: Record<string, string>;
@@ -70,6 +85,8 @@ export type CatalogTrack = {
   /** Row index in the catalog's columns: this app's track identity. */
   index: number;
   trackId: string;
+  /** Which prefix of the corpus holds this track's file: `bulk` or `sc`. */
+  collection: string;
   organism: string;
   modality: string;
   assay: string;
@@ -81,7 +98,13 @@ export type CatalogTrack = {
   layer: string;
   split: string;
   pipeline: string;
+  /** Cells or nuclei, for single-cell tracks; "" for bulk. */
+  suspension: string;
+  /** The cell grouping a pseudobulk was taken over; "" for bulk. */
+  cellSet: string;
   nonzeroBases: number;
+  /** Cells pooled into this pseudobulk; 0 for a bulk track. */
+  nCells: number;
   hasBigWig: boolean;
   /** Bases per value: 1 or 0 is per-base, 128 is binned. */
   binSize: number;
