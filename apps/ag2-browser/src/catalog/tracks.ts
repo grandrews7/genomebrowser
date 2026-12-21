@@ -7,12 +7,13 @@
  * resources, so the cost is paid once per track rather than once per pan.
  */
 import type { AnyTrackInstance } from "@weng-lab/genomebrowser";
-import { ccreBigBedModule } from "@weng-lab/genomebrowser-tracks/ccre";
 import { dynseqModule } from "@weng-lab/genomebrowser-tracks/dynseq";
 import { figWigModule } from "@weng-lab/genomebrowser-tracks/figwig";
 import { geneModule } from "@weng-lab/genomebrowser-tracks/gene";
 import { rulerModule } from "@weng-lab/genomebrowser-tracks/ruler";
 import { catalogTrack, trackTitle, trackUrl, type CorpusBases } from "./catalog";
+import type { CcreBigBedRow } from "@weng-lab/genomebrowser-tracks/ccre";
+import { screenCcreModule } from "../ccre/module";
 import type { CatalogDocument, CatalogTrack } from "./types";
 
 /** Signal colour per modality, so a stack of tracks reads by assay at a glance. */
@@ -38,8 +39,15 @@ export type BuildTracksOptions = {
   bases: CorpusBases;
   height: number;
   geneTrack?: { release: string; height: number };
-  /** ENCODE cCREs, drawn under the gene models. */
-  ccreTrack?: { url: string; height: number };
+  /**
+   * ENCODE cCREs, drawn under the gene models.
+   *
+   * `onSelect` is what a click on one does. It is the application's to decide -
+   * this app opens the element's SCREEN page - and leaving it out makes the
+   * track inert, which is also what the renderer reads to decide whether a
+   * cCRE gets a pointer cursor.
+   */
+  ccreTrack?: { url: string; height: number; onSelect?: (ccre: CcreBigBedRow) => void };
   /**
    * Zoonomia 241-way phyloP, drawn as dynseq: a filled conservation signal
    * that becomes reference bases scaled by their own score once the view is
@@ -99,16 +107,19 @@ export function buildTracks(
 
   const ccres: AnyTrackInstance[] = options.ccreTrack
     ? [
-        ccreBigBedModule.create({
-          base: {
-            id: "ccres",
-            title: "ENCODE cCREs",
-            display: "dense",
-            height: options.ccreTrack.height,
+        screenCcreModule.create(
+          {
+            base: {
+              id: "ccres",
+              title: "ENCODE cCREs",
+              display: "dense",
+              height: options.ccreTrack.height,
+            },
+            source: "host",
+            config: { url: options.ccreTrack.url },
           },
-          source: "host",
-          config: { url: options.ccreTrack.url },
-        }),
+          options.ccreTrack.onSelect ? { onClick: options.ccreTrack.onSelect } : undefined,
+        ),
       ]
     : [];
 

@@ -100,9 +100,30 @@ panning does not fill the back button.
 
 Shown under the gene models, from the files SCREEN serves
 (`https://downloads.wenglab.org/{GRCh38,mm10}-cCREs.DCC.bigBed`), with the
-classification colours and tooltip the `ccre` track module already provides.
-`CCRE_TRACK_URLS` in `src/config.ts` points at them; set an entry to undefined
-to leave the track out.
+Registry's own classification colours. These are Registry **V4**: 2,348,854
+human cCREs and 926,843 mouse, which is what the files hold - the filenames
+carry no version, so the way to tell is to count the records. The published
+paper reports slightly more (about 2.37 M human), so the files are the
+pre-publication V4 release. `CCRE_TRACK_URLS` in `src/config.ts` points at
+them; set an entry to undefined to leave the track out.
+
+Hovering one gives its accession, its classification in words, its coordinates
+and its length. Clicking one opens its page on SCREEN in a new tab - the
+evidence behind the call is per-biosample and lives there, not in the file this
+app reads. `CCRE_SCREEN_ASSEMBLIES` maps each organism to the assembly name
+SCREEN uses in that URL, which is not the browser's: the human genome is
+`GRCh38` to SCREEN and `hg38` here. Set an entry to undefined to draw cCREs
+without linking them.
+
+No API key is involved, and that is the point of linking rather than querying.
+SCREEN's GraphQL API refuses anonymous callers, so resolving an accession
+through it would need a key *and* a server to hold the key, which a static SPA
+behind CloudFront does not have. A URL keyed by the accession needs neither.
+
+The track is `src/ccre/module.tsx`: the packaged `ccre-bigbed` module with its
+fetcher, renderers and settings reused by reference and only the tooltip
+replaced, which is how core documents customising a module. `packages/` stays
+identical to upstream.
 
 ## Running it locally
 

@@ -82,6 +82,19 @@ export const CCRE_TRACK_URLS: Record<Organism, string | undefined> = {
 export const CCRE_TRACK_HEIGHT = 20;
 
 /**
+ * How SCREEN names each assembly in its own URLs, so a cCRE can link to it.
+ *
+ * Clicking a cCRE opens `screen.wenglab.org/<assembly>/ccre/<accession>`, and
+ * the assembly in that path is SCREEN's name for the genome, not the browser's:
+ * the human entry is `GRCh38` where the store's assembly id is `hg38`. Set an
+ * entry to undefined to leave cCREs unlinked while still drawing them.
+ */
+export const CCRE_SCREEN_ASSEMBLIES: Record<Organism, string | undefined> = {
+  human: "GRCh38",
+  mouse: "mm10",
+};
+
+/**
  * Zoonomia 241-way mammalian phyloP, drawn as a dynseq track.
  *
  * Per-base conservation from the Cactus 241-way alignment, served by UCSC over

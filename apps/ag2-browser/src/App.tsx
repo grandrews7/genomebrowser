@@ -6,7 +6,7 @@ import {
   type GenomicRegion,
 } from "@weng-lab/genomebrowser";
 import { bigWigModule } from "@weng-lab/genomebrowser-tracks/bigwig";
-import { ccreBigBedModule } from "@weng-lab/genomebrowser-tracks/ccre";
+import type { CcreBigBedRow } from "@weng-lab/genomebrowser-tracks/ccre";
 import { dynseqModule } from "@weng-lab/genomebrowser-tracks/dynseq";
 import { figWigModule } from "@weng-lab/genomebrowser-tracks/figwig";
 import {
@@ -18,6 +18,8 @@ import { rulerModule } from "@weng-lab/genomebrowser-tracks/ruler";
 import { useEffect, useRef, useState } from "react";
 import { APP_TITLE, LOGO_ALT, LOGO_URL } from "./branding";
 import { buildTracks } from "./catalog/tracks";
+import { screenCcreModule } from "./ccre/module";
+import { screenCcreUrl } from "./ccre/screen";
 import { catalogTrack, trackIndexById } from "./catalog/catalog";
 import { useCatalog } from "./catalog/useCatalog";
 import { TrackPicker } from "./components/TrackPicker";
@@ -26,6 +28,7 @@ import { parseViewState, viewUrl } from "./urlState";
 import {
   ASSEMBLIES,
   CATALOG_URL,
+  CCRE_SCREEN_ASSEMBLIES,
   CCRE_TRACK_HEIGHT,
   CCRE_TRACK_URLS,
   PHYLOP_TRACK_HEIGHT,
@@ -95,8 +98,29 @@ const geneTrackOptions = SHOW_GENE_TRACK
   : undefined;
 
 const ccreTrackUrl = CCRE_TRACK_URLS[ORGANISM];
+const screenAssembly = CCRE_SCREEN_ASSEMBLIES[ORGANISM];
+
+/**
+ * What clicking a cCRE does: open its SCREEN page in a new tab.
+ *
+ * A new tab rather than this one, because the browser holds a view the reader
+ * built - a region, a selection of tracks - and navigating away from it to read
+ * about one element would throw that away. `noopener` because the opened page
+ * has no business reaching back into this one.
+ *
+ * The hover tooltip stays the way to read what the element *is*; this is for
+ * the evidence behind the call, which is per-biosample and lives in SCREEN.
+ */
+const openInScreen = (ccre: CcreBigBedRow) => {
+  if (screenAssembly === undefined) return;
+  const url = screenCcreUrl(screenAssembly, ccre.name);
+  if (url !== undefined) window.open(url, "_blank", "noopener,noreferrer");
+};
+
 const ccreTrackOptions =
-  ccreTrackUrl === undefined ? undefined : { url: ccreTrackUrl, height: CCRE_TRACK_HEIGHT };
+  ccreTrackUrl === undefined
+    ? undefined
+    : { url: ccreTrackUrl, height: CCRE_TRACK_HEIGHT, onSelect: openInScreen };
 
 // Both files are needed: the scores, and the reference sequence dynseq draws
 // them on. Without the sequence the track would be a plain signal, which the
@@ -147,7 +171,7 @@ export const useBrowserStore = createBrowserStore({
  * instead without a second store.
  */
 export const useTrackStore = createTrackStore({
-  modules: [rulerModule, geneModule, ccreBigBedModule, dynseqModule, figWigModule, bigWigModule],
+  modules: [rulerModule, geneModule, screenCcreModule, dynseqModule, figWigModule, bigWigModule],
   tracks: [],
 });
 
