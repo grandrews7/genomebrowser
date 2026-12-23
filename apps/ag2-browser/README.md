@@ -4,19 +4,49 @@ Selects tracks from the AG2 corpus by assay, cell type or any other facet, and
 shows the chosen subset. Started from `apps/_template`, so everything in that
 README about the app's structure still applies.
 
-The corpus is two collections of single-channel figwig tracks in
-`s3://lm-seoul-ag2-corpus`, and the catalog holds both:
+The bucket `s3://lm-seoul-ag2-corpus` holds three collections, and the catalog
+holds all of them:
 
-| Collection | Prefix      | Tracks | What it is                                      |
-| ---------- | ----------- | -----: | ----------------------------------------------- |
-| `bulk`     | `bulk/v1.0` | 13,261 | Bulk assays, two assemblies, eight modalities   |
-| `sc`       | `sc/v0`     |  1,063 | Single-cell pseudobulk ATAC, human, 14 datasets |
+| Collection | Prefix          | Tracks | Format | What it is                                      |
+| ---------- | --------------- | -----: | ------ | ----------------------------------------------- |
+| `bulk`     | `bulk/v1.0`     | 13,317 | figwig | Bulk assays, two assemblies, eight modalities   |
+| `sc`       | `sc/v0`         |  1,063 | figwig | Single-cell pseudobulk ATAC, human, 14 datasets |
+| `ag1`      | `ag1/v1/tracks` |    557 | bigWig | AlphaGenome 1's DNase and ATAC, rebuilt         |
 
 They differ in more than content, and a `collection` facet carries the
 difference: `bulk` publishes one manifest and names files after the track id,
-while `sc` publishes a table per dataset and names them after the columns. The
-two prefixes are served by separate CloudFront behaviours, so the collection
-also says which origin to read from.
+`sc` publishes a table per dataset and names them after the columns, and `ag1`
+keeps AlphaGenome 1's own filenames. The three prefixes are served by separate
+CloudFront behaviours, so the collection also says which origin to read from -
+and, for `ag1`, which reader opens the file.
+
+### AlphaGenome 1
+
+`ag1/v1` is not corpus data: it is AG1's published training arrays
+(`gs://alphagenome-datasets/v1/train/`, `ALL_FOLDS/TRAIN`) rebuilt as bigWigs,
+with the evidence of faithfulness in its own README - every matched pair peaks
+at lag 0 against its corpus track, and no difference exceeds bfloat16 rounding.
+It is here to be compared against the corpus, so three things are arranged to
+make the comparison honest:
+
+- **The labels are the corpus's.** AG1 names a file for its column index and an
+  ontology slug; the manifest's `ag2_track` says which corpus track each was
+  matched to, and that track's biosample label is what the facet carries. So
+  `blood T-cell · DNase-seq` finds both, and the AG1 one is marked `[AG1]`.
+- **The ids are ours.** `ag1.human.dnase.col0000`, from AG1's column index. A
+  corpus track id would collide with the corpus row of the same name, and a
+  shared link names tracks by id.
+- **The scale is shared.** An AG1 track joins the y-range group its assay
+  names, so a difference on screen is a difference in the data.
+
+Three mouse ATAC columns match no corpus track at all - different ENCODE
+experiments, not failures - and keep AG1's own slug as their label.
+
+**AG1 covers 92% of GRCh38 and none of chrY.** A bigWig stores no zeros, so
+absence means "zero" inside a window and "not covered" outside one, and nothing
+in the file distinguishes them; the browser fills with zero, which is right
+where AG1 has windows and wrong where it does not. `ag1/v1/windows/<genome>.bed`
+is the window set, which nothing here reads yet.
 
 Single-cell RNA exists in `sc/v0` - 4,204 rows - but has no figwig files, only
 `h5ad`, so it is not in the catalog. When those are written the builder picks
@@ -35,12 +65,14 @@ for ds in $(aws s3 ls s3://lm-seoul-ag2-corpus/sc/v0/ | awk '$2 ~ /\/$/ {print $
   aws s3 cp "s3://lm-seoul-ag2-corpus/sc/v0/${ds}tracks.tsv" \
     "tools/sc-manifest/${ds%/}.tsv"
 done
+aws s3 cp s3://lm-seoul-ag2-corpus/ag1/v1/manifest.tsv \
+  tools/ag1-manifest/manifest.tsv
 pnpm --filter @living-models/ag2-browser catalog
 ```
 
-The single-cell input is optional - `--sc` left off builds the bulk corpus
-alone, and every consumer still works because the collection facet then has one
-value.
+The extra inputs are optional - `--sc` and `--ag1` left off build the bulk
+corpus alone, and every consumer still works because the collection facet then
+has one value.
 
 That writes `public/catalog.json`: 14,324 tracks, 1.8 MB raw and **175 KB
 gzipped**, holding the facets to select on and enough to address each file.
@@ -117,7 +149,7 @@ without linking them.
 
 No API key is involved, and that is the point of linking rather than querying.
 SCREEN's GraphQL API refuses anonymous callers, so resolving an accession
-through it would need a key *and* a server to hold the key, which a static SPA
+through it would need a key _and_ a server to hold the key, which a static SPA
 behind CloudFront does not have. A URL keyed by the accession needs neither.
 
 The track is `src/ccre/module.tsx`: the packaged `ccre-bigbed` module with its

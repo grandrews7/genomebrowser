@@ -7,12 +7,14 @@
  * answers "what is there" in one request, and only the tracks a user actually
  * selects are ever opened.
  *
- * The corpus is two collections, and the catalog holds both. They differ in
- * more than content: `bulk/v1.0` publishes one manifest for everything and
- * names files after the track id, while `sc/v0` publishes a table per dataset
- * and names files after the columns. A `collection` facet says which a track
- * came from, and it selects both the path rule and the origin the app reads
- * from - they are served by separate CloudFront behaviours.
+ * The corpus is three collections, and the catalog holds all of them. They
+ * differ in more than content: `bulk/v1.0` publishes one manifest for
+ * everything and names files after the track id, `sc/v0` publishes a table per
+ * dataset and names files after the columns, and `ag1/v1` keeps AlphaGenome 1's
+ * own filenames and holds bigWigs rather than figwigs. A `collection` facet
+ * says which a track came from, and it selects the path rule, the file format
+ * and the origin the app reads from - they are served by separate CloudFront
+ * behaviours.
  *
  * Usage:
  *   aws s3 cp s3://lm-seoul-ag2-corpus/bulk/v1.0/manifest/tracks.tsv \
@@ -21,12 +23,15 @@
  *     aws s3 cp "s3://lm-seoul-ag2-corpus/sc/v0/${ds}tracks.tsv" \
  *       "tools/sc-manifest/${ds%/}.tsv"
  *   done
+ *   aws s3 cp s3://lm-seoul-ag2-corpus/ag1/v1/manifest.tsv \
+ *     tools/ag1-manifest/manifest.tsv
  *   node tools/build-catalog.mjs tools/manifest/tracks.tsv \
- *     --sc tools/sc-manifest -o public/catalog.json
+ *     --sc tools/sc-manifest --ag1 tools/ag1-manifest/manifest.tsv \
+ *     -o public/catalog.json
  *
- * The single-cell input is optional: left off, the catalog is the bulk corpus
- * alone and every consumer still works, because the collection facet simply
- * has one value.
+ * The single-cell and AG1 inputs are optional: left off, the catalog is the
+ * bulk corpus alone and every consumer still works, because the collection
+ * facet simply has one value.
  *
  * The output is gitignored along with the rest of `public/`: it is data, built
  * from the bucket and served beside it, not part of the bundle.
@@ -117,6 +122,9 @@ function excludeReason(row) {
   // rest are extra cell sets and QC-failed ones, all of them real tracks worth
   // looking at. The picker offers the facet; nothing is dropped here.
   if (row.collection === "sc") return undefined;
+  // AG1's manifest is the published bundle in full - there is no "kept" column
+  // to read, and nothing in it is superseded. Every row is a track.
+  if (row.collection === "ag1") return undefined;
   if ((row.keep_for_fixed_reproduction ?? "").trim() === "Y") return undefined;
   if (isDerivedMethylationLayer(row)) return undefined;
   // A track known to be wrong is kept, not dropped. Excluding it leaves the
@@ -173,6 +181,90 @@ function singleCellPath(row) {
   return `${row.dataset}/${row.modality}/figwig/${name}.fw`;
 }
 
+/**
+ * AlphaGenome 1's manifest, translated into catalog rows.
+ *
+ * Unlike the other two collections this one is not the corpus's own table: it
+ * describes a reconstruction of AG1's published training arrays, rebuilt as
+ * bigWigs, and its columns are AG1's rather than AG2's. The translation is
+ * mechanical, and three decisions in it are worth stating.
+ *
+ * **The id is ours, not AG1's.** AG1 names a file for its column index and
+ * ontology; the corpus names a track for its biosample and assay. Neither
+ * belongs to the other, and the manifest's `ag2_track` correspondence is
+ * *derived* - its own README says encoding it in a name "would assert a match
+ * that in three cases does not hold". So the id is built from the column
+ * index, which the README calls the unambiguous key back to the public
+ * release. It also cannot collide with a corpus track id, which matters
+ * because a shared link names tracks by id and a collision would silently
+ * resolve to whichever row was indexed last.
+ *
+ * **The file path is stored, not derived.** AG1's filenames carry a slug of
+ * the ontology and biosample that no rule here reproduces, so all 557 are
+ * overrides. That is the honest shape: there is no rule to find an exception
+ * to.
+ *
+ * **The labels come from the corpus track it pairs with.** AG1 writes a
+ * biosample as a filename slug - `T-cell` - where the corpus writes what it
+ * is: `blood T-cell`. Un-slugging is not a rule that works: turning every
+ * hyphen into a space makes `3T3-L1` into `3T3 L1` and
+ * `CD8-positive naive resting alpha-beta T cell` into something the corpus
+ * does not call anything, so the two collections would stop meeting in a
+ * facet - 99 of 452 names missed that way. The manifest's `ag2_track` names
+ * the paired corpus track outright, so its label is used, and the slug is the
+ * fallback for the three mouse ATAC columns that pair with nothing.
+ *
+ * That makes the facet value an assertion of a *derived* pairing, which is why
+ * the ontology is checked rather than taken on trust: AG1's `ontology` and the
+ * corpus's `condition` are written identically, so they can be compared, and a
+ * disagreement is counted and reported rather than quietly dissolved into a
+ * label.
+ */
+const AG1_ASSAYS = { dnase: "DNase-seq", atac: "ATAC-seq" };
+
+/** The corpus track id inside an `ag2_track` path, or "" where there is none. */
+function ag1PairedTrackId(ag2Track) {
+  const file = (ag2Track ?? "").split("/").pop() ?? "";
+  return file.replace(/\.(bw|fw)$/, "");
+}
+
+function ag1Rows(path, corpusByTrackId, mismatches) {
+  return parseTsv(readFileSync(path, "utf8")).map((row) => {
+    const modality = (row.assay ?? "").toLowerCase();
+    const assay = AG1_ASSAYS[modality];
+    if (assay === undefined) {
+      throw new Error(
+        `AG1 manifest has an unknown assay "${row.assay}" at column ${row.ag1_column}`,
+      );
+    }
+    const column = String(row.ag1_column ?? "").padStart(4, "0");
+    const pairedId = ag1PairedTrackId(row.ag2_track);
+    const paired = corpusByTrackId.get(pairedId);
+    if (paired !== undefined && paired.condition !== row.ontology) {
+      mismatches.push(`${row.file}: AG1 ${row.ontology} vs corpus ${paired.condition}`);
+    }
+    return {
+      collection: "ag1",
+      track_id: `ag1.${row.organism}.${modality}.col${column}`,
+      organism: row.organism,
+      modality,
+      assay,
+      biosample_name: paired?.biosample_name || (row.biosample ?? "").replace(/-/g, " "),
+      condition: row.ontology ?? "",
+      endedness: row.endedness ?? "",
+      dataset: "alphagenome1",
+      pipeline: "alphagenome",
+      layer: "",
+      strand: "",
+      nonzero_bases: row.nonzero_bases ?? "",
+      // Relative to the organism's directory, like every other collection: the
+      // bundle is `tracks/<genome>/<assay>/<file>` and the genome directory is
+      // added by `trackPath`.
+      ag1_file: `${modality}/${row.file}`,
+    };
+  });
+}
+
 /** A methylation layer this project derived, which AG2 has no counterpart for. */
 function isDerivedMethylationLayer(row) {
   return (
@@ -220,20 +312,27 @@ function tablesAt(input) {
   return files.map((file) => ({ file, path: join(base, file) }));
 }
 
-function build(input, scInput) {
+function build(input, scInput, ag1Input) {
   /** @type {Record<string, string>[]} */
   const rows = [];
   const sources = [];
   let excluded = 0;
   /** @type {Record<string, number>} */
   const excludedReasons = {};
+  /** Where AG1's ontology disagrees with the corpus track it was paired to. */
+  const ag1Mismatches = [];
   const inputs = [
     { collection: "bulk", input },
     ...(scInput === undefined ? [] : [{ collection: "sc", input: scInput }]),
+    ...(ag1Input === undefined ? [] : [{ collection: "ag1", input: ag1Input }]),
   ];
   for (const { collection, input: path } of inputs) {
     for (const table of tablesAt(path)) {
-      const parsed = parseTsv(readFileSync(table.path, "utf8"));
+      const parsed =
+        collection === "ag1"
+          ? // Bulk is read first, so its rows are already here to pair against.
+            ag1Rows(table.path, new Map(rows.map((r) => [r.track_id, r])), ag1Mismatches)
+          : parseTsv(readFileSync(table.path, "utf8"));
       // Which table a row came from is not in the table, and everything
       // downstream - the path rule, the origin, the facet - turns on it.
       for (const row of parsed) row.collection = collection;
@@ -336,6 +435,12 @@ function build(input, scInput) {
     nonzeroBases[i] = Number(row.nonzero_bases || 0) || 0;
     binSize[i] = Number(row.bin_size || 0) || 0;
     nCells[i] = Number(row.n_cells || 0) || 0;
+    if (row.collection === "ag1") {
+      fileOverrides[String(i)] = row.ag1_file;
+      // The file is a bigWig, and it is the only copy: AG1 publishes no figwig.
+      hasBigWig[i] = 1;
+      continue;
+    }
     if (row.collection === "sc") {
       // The table's path is relative to its dataset directory; the catalog
       // stores paths relative to the collection root, which is one level up.
@@ -364,10 +469,23 @@ function build(input, scInput) {
     // both. `prefix` is the key prefix a path is relative to; the app maps the
     // collection to the origin it reads from.
     collections: {
-      bulk: { prefix: "bulk/v1.0/tracks", label: "Bulk" },
+      bulk: { prefix: "bulk/v1.0/tracks", label: "Bulk", format: "figwig" },
       ...(scInput === undefined
         ? {}
-        : { sc: { prefix: "sc/v0", label: "Single-cell pseudobulk" } }),
+        : { sc: { prefix: "sc/v0", label: "Single-cell pseudobulk", format: "figwig" } }),
+      ...(ag1Input === undefined
+        ? {}
+        : {
+            ag1: {
+              prefix: "ag1/v1/tracks",
+              label: "AlphaGenome 1",
+              // bigWig, not figwig: this collection is a reconstruction of
+              // AG1's published arrays and was written as bigWigs. The app
+              // reads `format` to choose the track module, so a collection
+              // that got this wrong would render nothing and report no error.
+              format: "bigwig",
+            },
+          }),
     },
     excluded: { tracks: excluded, reasons: excludedReasons },
     assemblyDirectories: ASSEMBLY_DIRECTORIES,
@@ -378,7 +496,7 @@ function build(input, scInput) {
     fileOverrides,
     companions,
   };
-  return { catalog, rows, excluded, excludedReasons };
+  return { catalog, rows, excluded, excludedReasons, ag1Mismatches };
 }
 
 const [, , inputDirectory = "tools/tracks-tsv", ...rest] = process.argv;
@@ -386,8 +504,14 @@ const outIndex = rest.indexOf("-o");
 const outPath = outIndex === -1 ? "public/catalog.json" : rest[outIndex + 1];
 const scIndex = rest.indexOf("--sc");
 const scInput = scIndex === -1 ? undefined : rest[scIndex + 1];
+const ag1Index = rest.indexOf("--ag1");
+const ag1Input = ag1Index === -1 ? undefined : rest[ag1Index + 1];
 
-const { catalog, rows, excluded, excludedReasons } = build(inputDirectory, scInput);
+const { catalog, rows, excluded, excludedReasons, ag1Mismatches } = build(
+  inputDirectory,
+  scInput,
+  ag1Input,
+);
 const json = JSON.stringify(catalog);
 mkdirSync(dirname(outPath), { recursive: true });
 writeFileSync(outPath, json);
@@ -409,6 +533,26 @@ for (const [reason, n] of Object.entries(excludedReasons)
 }
 for (const [name, values] of Object.entries(catalog.dictionaries)) {
   process.stdout.write(`  ${name.padEnd(10)} ${String(values.length).padStart(5)} distinct\n`);
+}
+for (const [name, label] of [
+  ["bulk", "bulk corpus"],
+  ["sc", "single-cell pseudobulk"],
+  ["ag1", "AlphaGenome 1 reconstruction"],
+]) {
+  const n = rows.filter((row) => row.collection === name).length;
+  if (n > 0) {
+    process.stdout.write(
+      `  ${name.padEnd(10)} ${String(n).padStart(5)} tracks from the ${label}\n`,
+    );
+  }
+}
+if (ag1Mismatches.length > 0) {
+  process.stdout.write(
+    `  ${"ag1".padEnd(10)} ${String(ag1Mismatches.length).padStart(5)} rows whose ontology disagrees with the corpus track they pair with\n`,
+  );
+  for (const line of ag1Mismatches.slice(0, 5)) {
+    process.stdout.write(`  ${"".padEnd(10)}       ${line}\n`);
+  }
 }
 const flagged = rows.filter((row) => row.integrity !== "ok").length;
 process.stdout.write(

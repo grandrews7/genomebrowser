@@ -9,6 +9,7 @@ import {
   facetValues,
   selectTracks,
   selectedAssemblies,
+  trackFormat,
   trackPath,
   trackTitle,
   trackUrl,
@@ -24,42 +25,58 @@ import { FACET_NAMES, type CatalogDocument, type FacetName } from "./types";
  * which has a companion file; row 5 is the mouse track; row 6 is a single-cell
  * pseudobulk, which is in the other collection and so resolves its path by the
  * other rule; row 7 is a track the corpus declares broken - its plus and minus
- * files were written the wrong way round - kept so the fault can be shown.
+ * files were written the wrong way round - kept so the fault can be shown;
+ * row 8 is an AlphaGenome 1 track, which is a bigWig in a third collection and
+ * so stores its whole filename rather than deriving one.
  */
 function makeCatalog(): CatalogDocument {
   const dictionaries: Record<FacetName, string[]> = {
-    collection: ["bulk", "sc"],
+    collection: ["bulk", "sc", "ag1"],
     integrity: ["ok", "strand_swapped"],
     organism: ["human", "mouse"],
-    modality: ["atac", "tf_chip", "methylation", "rna_seq"],
-    assay: ["ATAC-seq", "TF ChIP-seq CTCF", "WGBS", "scATAC-seq 10X", "polyA plus RNA-seq"],
-    biosample: ["K562", "GM12878", "liver", "cortical neuron"],
+    modality: ["atac", "tf_chip", "methylation", "rna_seq", "dnase"],
+    assay: [
+      "ATAC-seq",
+      "TF ChIP-seq CTCF",
+      "WGBS",
+      "scATAC-seq 10X",
+      "polyA plus RNA-seq",
+      "DNase-seq",
+    ],
+    biosample: ["K562", "GM12878", "liver", "cortical neuron", "blood T-cell"],
     condition: ["CL:0000001", "CL:0000002"],
-    dataset: ["encode_atac", "encode_chip", "wgbs_loyfer", "zhu_cortex", "encode_rna"],
+    dataset: [
+      "encode_atac",
+      "encode_chip",
+      "wgbs_loyfer",
+      "zhu_cortex",
+      "encode_rna",
+      "alphagenome1",
+    ],
     strand: [".", "+", "-"],
     endedness: ["paired", "single"],
     layer: ["", "1bp"],
     split: ["train", "test"],
-    pipeline: ["encode", "geo", "cellranger"],
+    pipeline: ["encode", "geo", "cellranger", "alphagenome"],
     suspension: ["", "nuclear"],
     cellSet: ["", "ag2"],
   };
   const columns = {
-    collection: [0, 0, 0, 0, 0, 0, 1, 0],
-    integrity: [0, 0, 0, 0, 0, 0, 0, 1],
-    organism: [0, 0, 0, 0, 0, 1, 0, 0],
-    modality: [0, 0, 1, 1, 2, 0, 0, 3],
-    assay: [0, 0, 1, 1, 2, 0, 3, 4],
-    biosample: [0, 1, 0, 1, 2, 0, 3, 0],
-    condition: [0, 1, 0, 1, 0, 1, 0, 0],
-    dataset: [0, 0, 1, 1, 2, 0, 3, 4],
-    strand: [0, 0, 0, 1, 0, 0, 0, 2],
-    endedness: [0, 0, 1, 1, 0, 0, 0, 1],
-    layer: [0, 0, 0, 1, 0, 0, 0, 0],
-    split: [0, 0, 1, 0, 0, 0, 0, 0],
-    pipeline: [0, 0, 0, 0, 1, 0, 2, 0],
-    suspension: [0, 0, 0, 0, 0, 0, 1, 0],
-    cellSet: [0, 0, 0, 0, 0, 0, 1, 0],
+    collection: [0, 0, 0, 0, 0, 0, 1, 0, 2],
+    integrity: [0, 0, 0, 0, 0, 0, 0, 1, 0],
+    organism: [0, 0, 0, 0, 0, 1, 0, 0, 0],
+    modality: [0, 0, 1, 1, 2, 0, 0, 3, 4],
+    assay: [0, 0, 1, 1, 2, 0, 3, 4, 5],
+    biosample: [0, 1, 0, 1, 2, 0, 3, 0, 4],
+    condition: [0, 1, 0, 1, 0, 1, 0, 0, 0],
+    dataset: [0, 0, 1, 1, 2, 0, 3, 4, 5],
+    strand: [0, 0, 0, 1, 0, 0, 0, 2, 0],
+    endedness: [0, 0, 1, 1, 0, 0, 0, 1, 0],
+    layer: [0, 0, 0, 1, 0, 0, 0, 0, 0],
+    split: [0, 0, 1, 0, 0, 0, 0, 0, 0],
+    pipeline: [0, 0, 0, 0, 1, 0, 2, 0, 3],
+    suspension: [0, 0, 0, 0, 0, 0, 1, 0, 0],
+    cellSet: [0, 0, 0, 0, 0, 0, 1, 0, 0],
     trackId: [
       "human.CL0000001.encode.ATACseq.paired.unstranded",
       "human.CL0000002.encode.ATACseq.paired.unstranded",
@@ -69,35 +86,44 @@ function makeCatalog(): CatalogDocument {
       "mouse.CL0000002.encode.ATACseq.paired.unstranded",
       "human.UBERON0005343-CL0000679.zhu_cortex.scATAC-seq10X.nuclear.cellranger.ag2",
       "human.EFO0001187.encode.polyA_plus_RNAseq.single.minus",
+      "ag1.human.dnase.col0001",
     ],
-    hasBigWig: [1, 1, 1, 0, 1, 1, 0, 1],
-    nonzeroBases: [10, 20, 30, 40, 50, 60, 70, 80],
-    nCells: [0, 0, 0, 0, 0, 0, 1717, 0],
+    hasBigWig: [1, 1, 1, 0, 1, 1, 0, 1, 1],
+    nonzeroBases: [10, 20, 30, 40, 50, 60, 70, 80, 90],
+    nCells: [0, 0, 0, 0, 0, 0, 1717, 0, 0],
   };
   return {
     version: 1,
     generatedAt: "2026-12-15T00:00:00Z",
     source: { bucket: "test", prefix: "bulk/v1.0", tables: [] },
     collections: {
-      bulk: { prefix: "bulk/v1.0/tracks", label: "Bulk" },
-      sc: { prefix: "sc/v0", label: "Single-cell pseudobulk" },
+      bulk: { prefix: "bulk/v1.0/tracks", label: "Bulk", format: "figwig" },
+      sc: { prefix: "sc/v0", label: "Single-cell pseudobulk", format: "figwig" },
+      ag1: { prefix: "ag1/v1/tracks", label: "AlphaGenome 1", format: "bigwig" },
     },
     assemblyDirectories: { human: "human_GRCh38", mouse: "mouse_mm10" },
     assemblies: { human: "GRCh38", mouse: "mm10" },
-    count: 8,
+    count: 9,
     dictionaries,
     columns,
-    fileOverrides: { "4": "methylation/human.CL0000001.geo.WGBS.paired.unstranded.total.fw" },
+    fileOverrides: {
+      "4": "methylation/human.CL0000001.geo.WGBS.paired.unstranded.total.fw",
+      "8": "dnase/ag1_human_DNASE_col0001_CL0000084_T-cell_paired_unstranded.bw",
+    },
     companions: { "4": "methylation/human.CL0000001.geo.WGBS.paired.unstranded.methylated.fw" },
   };
 }
 
 /** Where each collection is served from, for the URL tests. */
-const BASES = { bulk: "https://cdn.example/tracks", sc: "https://cdn.example/sc" };
+const BASES = {
+  bulk: "https://cdn.example/tracks",
+  sc: "https://cdn.example/sc",
+  ag1: "https://cdn.example/ag1/v1/tracks",
+};
 
 describe("validateCatalog", () => {
   it("accepts a well-formed catalog and refuses structural damage", () => {
-    expect(validateCatalog(makeCatalog()).count).toBe(8);
+    expect(validateCatalog(makeCatalog()).count).toBe(9);
     expect(() => validateCatalog(null)).toThrow(CatalogError);
     expect(() => validateCatalog({ ...makeCatalog(), version: 2 })).toThrow(/version 2/);
 
@@ -106,7 +132,7 @@ describe("validateCatalog", () => {
     expect(() => validateCatalog(shortColumn)).toThrow(/column "modality" has 3 entries/);
 
     const badCode = makeCatalog();
-    badCode.columns.assay = [0, 0, 1, 1, 9, 0, 3, 4];
+    badCode.columns.assay = [0, 0, 1, 1, 9, 0, 3, 4, 5];
     expect(() => validateCatalog(badCode)).toThrow(/out-of-range code at row 4/);
 
     const badOverride = makeCatalog();
@@ -127,8 +153,8 @@ describe("selectTracks", () => {
   const document = makeCatalog();
 
   it("returns everything when nothing is chosen", () => {
-    expect(selectTracks(document, {})).toEqual([0, 1, 2, 3, 4, 5, 6, 7]);
-    expect(selectTracks(document, { facets: { modality: [] } })).toHaveLength(8);
+    expect(selectTracks(document, {})).toEqual([0, 1, 2, 3, 4, 5, 6, 7, 8]);
+    expect(selectTracks(document, { facets: { modality: [] } })).toHaveLength(9);
   });
 
   it("ORs values within a facet and ANDs across facets", () => {
@@ -175,6 +201,7 @@ describe("facetCounts", () => {
     expect(facetCounts(document, "modality", human)).toEqual(
       new Map([
         ["atac", 3],
+        ["dnase", 1],
         ["rna_seq", 1],
         ["tf_chip", 2],
         ["methylation", 1],
@@ -197,6 +224,7 @@ describe("facetCounts", () => {
     expect(panelCounts(document, "modality", query)).toEqual(
       new Map([
         ["atac", 3],
+        ["dnase", 1],
         ["rna_seq", 1],
         ["tf_chip", 2],
         ["methylation", 1],
@@ -210,6 +238,7 @@ describe("facetCounts", () => {
     expect(panelCounts(document, "modality", { facets: { organism: ["human"] } })).toEqual(
       new Map([
         ["atac", 3],
+        ["dnase", 1],
         ["rna_seq", 1],
         ["tf_chip", 2],
         ["methylation", 1],
@@ -224,6 +253,7 @@ describe("facetCounts", () => {
   it("lists a facet's distinct values sorted for display", () => {
     expect(facetValues(document, "modality")).toEqual([
       "atac",
+      "dnase",
       "methylation",
       "rna_seq",
       "tf_chip",
@@ -265,7 +295,7 @@ describe("addressing", () => {
   });
 
   it("refuses a row index outside the catalog", () => {
-    expect(() => catalogTrack(document, 8)).toThrow(CatalogError);
+    expect(() => catalogTrack(document, 9)).toThrow(CatalogError);
     expect(() => catalogTrack(document, -1)).toThrow(CatalogError);
   });
 
@@ -334,6 +364,29 @@ describe("catalogTrack", () => {
       "cortical neuron · scATAC-seq 10X [1,717 cells]",
     );
     expect(trackTitle(catalogTrack(document, 0))).toBe("K562 · ATAC-seq");
+  });
+
+  it("reads an AlphaGenome 1 track as a bigWig from its own origin", () => {
+    const document = makeCatalog();
+    // The filename is AG1's, carrying a slug of the ontology and biosample that
+    // no rule here reproduces, so it is stored whole - extension included.
+    expect(trackFormat(document, 8)).toBe("bigwig");
+    expect(trackFormat(document, 0)).toBe("figwig");
+    expect(trackPath(document, 8, ".fw")).toBe(
+      "human_GRCh38/dnase/ag1_human_DNASE_col0001_CL0000084_T-cell_paired_unstranded.bw",
+    );
+    expect(trackUrl(document, 8, BASES)).toBe(
+      "https://cdn.example/ag1/v1/tracks/human_GRCh38/dnase/" +
+        "ag1_human_DNASE_col0001_CL0000084_T-cell_paired_unstranded.bw",
+    );
+  });
+
+  it("marks an AlphaGenome 1 track, which is named after the corpus track it reproduces", () => {
+    const document = makeCatalog();
+    // Without the marker this reads exactly as its corpus counterpart does,
+    // which is the point of the label and the problem with it.
+    expect(trackTitle(catalogTrack(document, 8))).toBe("blood T-cell · DNase-seq [AG1]");
+    expect(catalogTrack(document, 8).collection).toBe("ag1");
   });
 
   it("says in the title what the corpus declares is wrong with a track", () => {

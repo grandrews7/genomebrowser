@@ -1,11 +1,14 @@
-"""Add the single-cell origin and behaviour to a distribution that predates them.
+"""Add a collection's origin and behaviour to a distribution that predates it.
 
 Read-modify-write against a live CloudFront config: it adds only what is
 missing - matched by origin id and by path pattern - and leaves everything else
-exactly as it found it. A distribution made before the single-cell collection
-existed has two origins and one behaviour, and answers `/sc/*` from the app
-bucket: a 200 holding index.html where the reader expects figwig bytes, which
-renders an empty track and reports no error.
+exactly as it found it. A distribution made before a collection
+existed answers its paths from the app bucket instead: a 200 holding index.html
+where the reader expects track bytes, which renders an empty track and reports
+no error.
+
+It is run once per collection - `sc`, then `ag1` - each time over the output of
+the last, so one `update-distribution` carries every addition.
 
 Both additions are **clones** of the ones already serving the bulk corpus, with
 only the id, the origin path and the path pattern changed. That is the intent -
@@ -23,17 +26,18 @@ gate to every behaviour, but it does so in a second `update-distribution`, and
 each takes minutes to propagate - so a behaviour added ungated would leave a
 window in which `/sc/*` serves corpus bytes to anyone who asks.
 
-The single-cell origin's origin path is **empty**, and that is not an oversight.
+These origins' origin paths are **empty**, and that is not an oversight.
 CloudFront appends the whole request URI to the origin path; it does not strip
 the matched path pattern. `/tracks/*` works against `/bulk/v1.0` only because
 `tracks/` is a real directory there, so the pattern coincides with a real key
 segment. Nothing under `sc/v0/` is called `sc` - the first segment is the
 dataset - so `/sc/zhu_cortex/x.fw` against `/sc/v0` would ask for
 `sc/v0/sc/zhu_cortex/x.fw` and 403. With no origin path the URL path is the key
-path, and the app asks for `/sc/v0/zhu_cortex/x.fw` directly.
+path, and the app asks for `/sc/v0/zhu_cortex/x.fw` directly. The same holds
+for `ag1/v1/tracks`, which the app asks for in full.
 
 Usage:
-  reconcile-sc.py <live.json> <out.json> <origin-id> <origin-path> <path-pattern>
+  reconcile-collection.py <live.json> <out.json> <origin-id> <origin-path> <path-pattern>
 
 where the clone sources are found by `TargetOriginId` on the behaviour: the
 behaviour whose target is not the default's is the corpus one. Writes the
@@ -58,7 +62,7 @@ def corpus_behaviour(config: dict) -> dict:
         if behaviour.get("TargetOriginId") != app:
             return behaviour
     raise SystemExit(
-        "reconcile-sc: this distribution has no corpus behaviour to clone; "
+        "reconcile-collection: this distribution has no corpus behaviour to clone; "
         "it was not made by browser-sso.sh, or its behaviours were edited by hand"
     )
 

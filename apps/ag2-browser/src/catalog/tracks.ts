@@ -8,10 +8,11 @@
  */
 import type { AnyTrackInstance } from "@weng-lab/genomebrowser";
 import { dynseqModule } from "@weng-lab/genomebrowser-tracks/dynseq";
+import { bigWigModule } from "@weng-lab/genomebrowser-tracks/bigwig";
 import { figWigModule } from "@weng-lab/genomebrowser-tracks/figwig";
 import { geneModule } from "@weng-lab/genomebrowser-tracks/gene";
 import { rulerModule } from "@weng-lab/genomebrowser-tracks/ruler";
-import { catalogTrack, trackTitle, trackUrl, type CorpusBases } from "./catalog";
+import { catalogTrack, trackFormat, trackTitle, trackUrl, type CorpusBases } from "./catalog";
 import type { CcreBigBedRow } from "@weng-lab/genomebrowser-tracks/ccre";
 import { screenCcreModule } from "../ccre/module";
 import type { CatalogDocument, CatalogTrack } from "./types";
@@ -158,24 +159,54 @@ export function buildTracks(
 
   const signals = selected.map((index) => {
     const track = catalogTrack(document, index);
+    const base = {
+      // The row index is this app's track identity; the catalog's own track
+      // id is long and already shown as the title.
+      id: `fw-${index}`,
+      title: trackTitle(track),
+      display: "full" as const,
+      height: options.height,
+      color: trackColor(track),
+    };
+    // Grouped by assay and layer rather than by modality: H3K4me3 and H3K27me3
+    // are both histone ChIP but cover different ranges, and a 128 bp mean is
+    // not on the scale of the per-base signal it smooths.
+    //
+    // AG1 joins the group its assay names, which is the point of it being
+    // here: an AG1 DNase track and the corpus DNase track it reproduces are
+    // drawn to one scale, so a difference between them is a difference in the
+    // data rather than in the axis.
+    const yRangeGroup = options.sharedScale ? `${track.assay}|${track.layer}` : undefined;
+    const url = trackUrl(document, index, options.bases);
+    // Which module reads it is a property of the collection, not of this
+    // track: the corpus publishes figwig and the AlphaGenome 1 reconstruction
+    // bigWig. Handing one to the other's module draws an empty track and
+    // reports nothing, so this follows what the catalog says rather than the
+    // file extension.
+    if (trackFormat(document, index) === "bigwig") {
+      return bigWigModule.create({
+        base,
+        config: {
+          url,
+          // AG1's windows cover 92% of GRCh38 and none of chrY, and a bigWig
+          // stores no zeros: absence means "zero" inside a window and "not
+          // covered" outside one, and nothing in the file tells them apart.
+          // Filling with zero is right where the data is and wrong where it is
+          // not - the honest alternative needs the windows BED the bundle
+          // ships, which nothing here reads yet.
+          fillWithZero: true,
+          mirror: mirrored(track),
+          yRangeGroup,
+        },
+      });
+    }
     return figWigModule.create({
-      base: {
-        // The row index is this app's track identity; the catalog's own track
-        // id is long and already shown as the title.
-        id: `fw-${index}`,
-        title: trackTitle(track),
-        display: "full",
-        height: options.height,
-        color: trackColor(track),
-      },
+      base,
       config: {
-        url: trackUrl(document, index, options.bases),
+        url,
         fillWithZero: true,
         mirror: mirrored(track),
-        // Grouped by assay and layer rather than by modality: H3K4me3 and
-        // H3K27me3 are both histone ChIP but cover different ranges, and a
-        // 128 bp mean is not on the scale of the per-base signal it smooths.
-        yRangeGroup: options.sharedScale ? `${track.assay}|${track.layer}` : undefined,
+        yRangeGroup,
       },
     });
   });

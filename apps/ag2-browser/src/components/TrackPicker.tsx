@@ -45,6 +45,7 @@ const VALUE_LABELS: Partial<Record<FacetName, Record<string, string>>> = {
   collection: {
     bulk: "Bulk",
     sc: "Single-cell pseudobulk",
+    ag1: "AlphaGenome 1",
   },
   /**
    * Faults the corpus declares about its own tracks.

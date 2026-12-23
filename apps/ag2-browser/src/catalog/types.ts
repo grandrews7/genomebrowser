@@ -48,12 +48,19 @@ export type CatalogDocument = {
    * The corpus's collections: which prefix of the bucket a track's file is
    * under, and what to call it.
    *
-   * `bulk` and `sc` are different prefixes served by different CloudFront
-   * behaviours, so a path alone does not locate a file - the collection says
-   * which origin to ask. A catalog built without the single-cell input has only
-   * `bulk`, and everything still works.
+   * `bulk`, `sc` and `ag1` are different prefixes served by different
+   * CloudFront behaviours, so a path alone does not locate a file - the
+   * collection says which origin to ask. A catalog built without the optional
+   * inputs has only `bulk`, and everything still works.
+   *
+   * `format` is which reader opens the files: the corpus publishes figwig, the
+   * AlphaGenome 1 reconstruction bigWig. It is a property of the collection
+   * rather than of a track because it decides the track module, and a module
+   * given the wrong format renders an empty track without reporting anything.
+   * Absent, it means figwig - the catalogs written before AG1 existed say
+   * nothing and are all corpus figwigs.
    */
-  collections: Record<string, { prefix: string; label: string }>;
+  collections: Record<string, { prefix: string; label: string; format?: string }>;
   /** Organism to the directory under `<prefix>/tracks/` holding its files. */
   assemblyDirectories: Record<string, string>;
   /** Organism to the assembly its coordinates are in. */

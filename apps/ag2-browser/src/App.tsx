@@ -34,6 +34,7 @@ import {
   PHYLOP_TRACK_HEIGHT,
   PHYLOP_TRACK_URLS,
   TWO_BIT_URLS,
+  AG1_CORPUS_BASE,
   CORPUS_BASE,
   SC_CORPUS_BASE,
   GENCODE_RELEASE,
@@ -63,14 +64,15 @@ const corpusBase = absolute(CORPUS_BASE);
 /**
  * Where each collection's files are served from.
  *
- * Single-cell falls back to the bulk origin only when nothing is configured for
- * it, which is the development case: both collections staged under ./public and
- * served from the page. In a deployment they are separate behaviours and
- * `VITE_SC_CORPUS_BASE` names the second one.
+ * The two extra collections fall back to the bulk origin only when nothing is
+ * configured for them, which is the development case: everything staged under
+ * ./public and served from the page. In a deployment each is its own CloudFront
+ * behaviour, named by `VITE_SC_CORPUS_BASE` and `VITE_AG1_CORPUS_BASE`.
  */
 const corpusBases = {
   bulk: corpusBase,
   sc: absolute(SC_CORPUS_BASE === "" ? CORPUS_BASE : SC_CORPUS_BASE),
+  ag1: absolute(AG1_CORPUS_BASE === "" ? CORPUS_BASE : AG1_CORPUS_BASE),
 };
 
 const assembly = ASSEMBLIES[ORGANISM];

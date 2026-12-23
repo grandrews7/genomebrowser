@@ -265,13 +265,27 @@ function integrityMarker(track: CatalogTrack): string {
   return INTEGRITY_MARKERS[track.integrity] ?? "";
 }
 
+/**
+ * Which corpus a track came from, where it is not the AG2 one.
+ *
+ * The AlphaGenome 1 tracks carry the label of the corpus track they were
+ * matched to, so an AG1 track and its AG2 counterpart are called exactly the
+ * same thing - which is what makes them easy to find together, and what makes
+ * an unmarked pair impossible to tell apart once both are on screen. The
+ * marker is on AG1 rather than on AG2 because this is the AG2 browser: the
+ * corpus is the unmarked case.
+ */
+function collectionMarker(track: CatalogTrack): string {
+  return track.collection === "ag1" ? " [AG1]" : "";
+}
+
 /** What the track is called in the browser: the two facets that identify it. */
 export function trackTitle(track: CatalogTrack): string {
   const suffix = track.strand === "+" || track.strand === "-" ? ` (${track.strand})` : "";
   return (
     `${track.biosample} · ${track.assay}${suffix}` +
     `${resolutionMarker(track)}${strandedMarker(track)}${cellCountMarker(track)}` +
-    `${integrityMarker(track)}`
+    `${integrityMarker(track)}${collectionMarker(track)}`
   );
 }
 
@@ -314,6 +328,20 @@ function strandedMarker(track: CatalogTrack): string {
 /** Which prefix of the corpus holds a track's file. */
 export function trackCollection(document: CatalogDocument, index: number): string {
   return document.dictionaries.collection[document.columns.collection[index]];
+}
+
+/**
+ * Which reader opens this track's file.
+ *
+ * The corpus is figwig; the AlphaGenome 1 reconstruction is bigWig, because
+ * that is what AG1's published arrays were rebuilt as. It is read from the
+ * collection rather than guessed from the extension so that the app picks the
+ * track module from the same fact the path was built from - a bigWig handed to
+ * the figwig module fails by drawing nothing, with no error anywhere.
+ */
+export function trackFormat(document: CatalogDocument, index: number): "figwig" | "bigwig" {
+  const collection = document.collections[trackCollection(document, index)];
+  return collection?.format === "bigwig" ? "bigwig" : "figwig";
 }
 
 /**
@@ -374,6 +402,17 @@ export function trackPath(
   const directory = document.assemblyDirectories[organism];
   if (directory === undefined) {
     throw new CatalogError(`Catalog has no track directory for organism "${organism}"`);
+  }
+  // A bigWig collection has no figwig twin and no naming rule to derive: AG1's
+  // filenames carry a slug of the ontology and biosample, so every one is
+  // stored whole, with its own extension. Asking for a different extension
+  // than the file has cannot be honoured, so it is ignored rather than used to
+  // build a URL that 404s.
+  if (trackFormat(document, index) === "bigwig") {
+    if (override === undefined) {
+      throw new CatalogError(`Catalog has no stored file path for bigWig track ${index}`);
+    }
+    return `${directory}/${override}`;
   }
   const file =
     override === undefined

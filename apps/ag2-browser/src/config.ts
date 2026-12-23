@@ -47,6 +47,22 @@ export const CORPUS_BASE = import.meta.env.VITE_CORPUS_BASE ?? "";
  */
 export const SC_CORPUS_BASE = import.meta.env.VITE_SC_CORPUS_BASE ?? "";
 
+/**
+ * Public origin serving `<bucket>/ag1/v1/tracks`, the AlphaGenome 1 tracks.
+ *
+ * A third collection, and a third origin for the same reason as the second:
+ * one CloudFront origin path cannot cover three prefixes. Shaped like the
+ * single-cell one - the origin takes no origin path and this base carries the
+ * whole prefix - because nothing under `ag1/v1/tracks/` is called `ag1`.
+ *
+ * These are bigWigs rather than figwigs, which the catalog records on the
+ * collection; everything else is the same, range requests and CORS included.
+ *
+ * Left unset, AlphaGenome 1 tracks are unreachable and selecting one is an
+ * error rather than an empty track.
+ */
+export const AG1_CORPUS_BASE = import.meta.env.VITE_AG1_CORPUS_BASE ?? "";
+
 /** The catalog built by `pnpm catalog`, served beside the corpus or from ./public. */
 export const CATALOG_URL = import.meta.env.VITE_CATALOG_URL ?? "/catalog.json";
 

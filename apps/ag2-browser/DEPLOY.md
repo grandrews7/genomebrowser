@@ -24,7 +24,8 @@ same bucket, same OAC, same cache policy, same `Compress: false`.
 CloudFront _appends_ the whole request URI to the origin path; it does not strip
 the matched pattern. `/tracks/*` works against `/bulk/v1.0` only because
 `tracks/` is a real directory there, so the pattern coincides with a real key
-segment. Nothing under `sc/v0/` is called `sc` — the first segment is the
+segment. The same holds for `ag1/v1/tracks`, which the app asks for in full.
+Nothing under `sc/v0/` is called `sc` — the first segment is the
 dataset — so `/sc/zhu_cortex/x.fw` against an origin path of `/sc/v0` asks S3
 for `sc/v0/sc/zhu_cortex/x.fw` and 403s, every track, silently. With no origin
 path the URL path is the key path and the app asks for `/sc/v0/...` directly,
@@ -80,10 +81,11 @@ Two things the pattern already learned the hard way, inherited here:
 ```sh
 pnpm --filter @living-models/ag2-browser catalog    # if the corpus changed
 VITE_CORPUS_BASE=/tracks VITE_SC_CORPUS_BASE=/sc/v0 \
+  VITE_AG1_CORPUS_BASE=/ag1/v1/tracks \
   pnpm --filter @living-models/ag2-browser build
 
 B=s3://ag2-browser-<account>
-EX="--exclude .* --exclude human_GRCh38/* --exclude mouse_mm10/* --exclude sc/*"
+EX="--exclude .* --exclude human_GRCh38/* --exclude mouse_mm10/* --exclude sc/* --exclude ag1/*"
 aws s3 sync apps/ag2-browser/dist/ $B/ --delete $EX \
   --exclude 'index.html' --exclude 'catalog.json' \
   --cache-control 'public, max-age=31536000, immutable'
@@ -107,10 +109,12 @@ changed file is a new URL.
 
 `VITE_CORPUS_BASE=/tracks` is what points the reader at the second origin; left
 unset, the app reads tracks from its own origin root and finds nothing.
-`VITE_SC_CORPUS_BASE=/sc/v0` does the same for the single-cell collection; left
-unset it falls back to `VITE_CORPUS_BASE`, which in a deployment means every
-pseudobulk resolves under `/tracks/` and 404s. Note the `/v0`: the prefix lives
-in this value rather than in the origin path, for the reason above.
+`VITE_SC_CORPUS_BASE=/sc/v0` does the same for the single-cell collection and
+`VITE_AG1_CORPUS_BASE=/ag1/v1/tracks` for AlphaGenome 1; left unset each falls
+back to `VITE_CORPUS_BASE`, which in a deployment means every track of that
+collection resolves under `/tracks/` and 404s. Note the `/v0` and the
+`/v1/tracks`: the whole prefix lives in these values rather than in the origin
+path, for the reason above.
 
 The `.*` exclude keeps `public/.gitignore`, which Vite copies into `dist/`,
 out of the bucket.
@@ -156,6 +160,7 @@ missing one fails exactly like a missing track:
 ```sh
 curl -r 0-127 -o /dev/null -w '%{http_code}\n' \
   https://<domain>.cloudfront.net/sc/v0/zhu_cortex/atac/figwig/<track>.fw   # 206
+  https://<domain>.cloudfront.net/ag1/v1/tracks/human_GRCh38/dnase/<f>.bw   # 206
 ```
 
 Conservation is the one thing not served from this distribution: phyloP and the

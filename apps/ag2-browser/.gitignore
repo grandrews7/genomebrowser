@@ -7,3 +7,6 @@
 tools/tracks-tsv/
 tools/manifest/
 tools/sc-manifest/
+# `ag1-manifest/` is the AlphaGenome 1 reconstruction, one manifest for all of
+# it under `ag1/v1/manifest.tsv`.
+tools/ag1-manifest/

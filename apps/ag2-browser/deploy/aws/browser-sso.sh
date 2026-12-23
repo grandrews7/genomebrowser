@@ -41,6 +41,12 @@ CORPUS_PREFIX=${CORPUS_PREFIX:-bulk/v1.0}           # becomes the origin path
 # `sc/v0/` is called `sc`, so its origin takes no origin path at all and the
 # app asks for `/sc/v0/...`, making the URL path the key path.
 SC_PREFIX=${SC_PREFIX:-sc/v0}
+# The AlphaGenome 1 reconstruction, served the same way and for the same reason:
+# nothing under `ag1/v1/tracks/` is called `ag1`, so its origin takes no origin
+# path and the app asks for `/ag1/v1/tracks/...` in full. These are bigWigs
+# rather than figwigs, which changes nothing here - both are read with range
+# requests and neither may be compressed in transit.
+AG1_PREFIX=${AG1_PREFIX:-ag1/v1/tracks}
 POOL_ID=${POOL_ID:-us-east-1_f8W9FlsHA}
 POOL_DOMAIN=${POOL_DOMAIN:-cherrydash-lm-9flsha.auth.us-east-1.amazoncognito.com}
 EDGE_ROLE=${EDGE_ROLE:-arn:aws:iam::902883117927:role/cherrydash-edge-auth-role}
@@ -141,6 +147,12 @@ if [[ $DIST == None || -z $DIST ]]; then
       "DomainName": "$CORPUS_BUCKET.s3.$CORPUS_REGION.amazonaws.com",
       "S3OriginConfig": {"OriginAccessIdentity": ""},
       "OriginAccessControlId": "$CORPUS_OAC"
+    },
+    {
+      "Id": "ag1",
+      "DomainName": "$CORPUS_BUCKET.s3.$CORPUS_REGION.amazonaws.com",
+      "S3OriginConfig": {"OriginAccessIdentity": ""},
+      "OriginAccessControlId": "$CORPUS_OAC"
     }
   ]},
   "DefaultCacheBehavior": {
@@ -151,7 +163,7 @@ if [[ $DIST == None || -z $DIST ]]; then
     "CachePolicyId": "$CACHE_DISABLED",
     "Compress": true
   },
-  "CacheBehaviors": {"Quantity": 2, "Items": [
+  "CacheBehaviors": {"Quantity": 3, "Items": [
     {
       "PathPattern": "/tracks/*",
       "TargetOriginId": "corpus",
@@ -169,6 +181,15 @@ if [[ $DIST == None || -z $DIST ]]; then
         "CachedMethods": {"Quantity": 2, "Items": ["GET", "HEAD"]}},
       "CachePolicyId": "$CACHE_OPTIMIZED",
       "Compress": false
+    },
+    {
+      "PathPattern": "/ag1/*",
+      "TargetOriginId": "ag1",
+      "ViewerProtocolPolicy": "redirect-to-https",
+      "AllowedMethods": {"Quantity": 2, "Items": ["GET", "HEAD"],
+        "CachedMethods": {"Quantity": 2, "Items": ["GET", "HEAD"]}},
+      "CachePolicyId": "$CACHE_OPTIMIZED",
+      "Compress": false
     }
   ]}
 }
@@ -177,12 +198,12 @@ JSON
     --distribution-config "file://$WORK/dist.json" --query Distribution.Id)
   ((APPLY)) || { say "the distribution:"; cat "$WORK/dist.json" >&2; }
 fi
-# ── a distribution made before the single-cell collection existed ──────────
+# ── a distribution made before a collection existed ────────────────────────
 #
 # The block above runs only when there is no distribution yet, so one made
-# earlier has two origins and one behaviour, and would answer every `/sc/*`
-# request from the app bucket instead: a 200 holding index.html where the reader
-# expects figwig bytes, which renders an empty track and no error at all.
+# earlier is missing whichever collections came later, and would answer their
+# requests from the app bucket instead: a 200 holding index.html where the
+# reader expects track bytes, which renders an empty track and no error at all.
 #
 # Reconciling it is read-modify-write against the live config, so it adds only
 # what is missing, by origin id and path pattern, and leaves everything else as
@@ -198,15 +219,24 @@ if [[ $DIST != "<distribution-id>" ]]; then
   # and more besides - and a clone carries all of it without this script knowing
   # what "all of it" is this year. It also inherits the SSO gate, so the new
   # path is gated in the same deployment that creates it.
-  ADDED=$(python3 "$(dirname "$0")/reconcile-sc.py" \
-    "$WORK/live.json" "$WORK/next.json" "sc" "" "/sc/*")
+  # Each collection is reconciled over the output of the last, so a single
+  # update carries all of them: two updates would mean two propagations, and
+  # the window between them is one where a behaviour exists ungated.
+  cp "$WORK/live.json" "$WORK/next.json"
+  ADDED=""
+  for collection in sc ag1; do
+    more=$(python3 "$(dirname "$0")/reconcile-collection.py" \
+      "$WORK/next.json" "$WORK/next.step.json" "$collection" "" "/$collection/*")
+    mv "$WORK/next.step.json" "$WORK/next.json"
+    if [[ -n $more ]]; then ADDED="${ADDED:+$ADDED, }$more"; fi
+  done
   if [[ -n $ADDED ]]; then
     say "distribution $DIST needs: $ADDED"
     ((APPLY)) || { say "the distribution config, reconciled:"; cat "$WORK/next.json" >&2; }
     change "" "${A[@]}" cloudfront update-distribution --id "$DIST" \
       --distribution-config "file://$WORK/next.json" --if-match "$ETAG" >/dev/null
   else
-    say "distribution $DIST already serves /sc/*"
+    say "distribution $DIST already serves /sc/* and /ag1/*"
   fi
 fi
 
@@ -259,7 +289,8 @@ cat >"$WORK/corpus-stmt.json" <<JSON
  "Principal": {"Service": "cloudfront.amazonaws.com"},
  "Action": "s3:GetObject",
  "Resource": ["arn:aws:s3:::$CORPUS_BUCKET/$CORPUS_PREFIX/tracks/*",
-              "arn:aws:s3:::$CORPUS_BUCKET/$SC_PREFIX/*"],
+              "arn:aws:s3:::$CORPUS_BUCKET/$SC_PREFIX/*",
+              "arn:aws:s3:::$CORPUS_BUCKET/$AG1_PREFIX/*"],
  "Condition": {"StringEquals":
    {"AWS:SourceArn": "arn:aws:cloudfront::$ACCOUNT:distribution/$DIST"}}}
 JSON
@@ -388,11 +419,14 @@ fi
 say "browser: https://$DOMAIN/ (AWS SSO), app from s3://$BUCKET/,"
 say "  bulk tracks from s3://$CORPUS_BUCKET/$CORPUS_PREFIX/tracks/"
 say "  single-cell from s3://$CORPUS_BUCKET/$SC_PREFIX/"
+say "  AlphaGenome 1 from s3://$CORPUS_BUCKET/$AG1_PREFIX/"
 say "build and publish it with:"
 say "  VITE_CORPUS_BASE=/tracks VITE_SC_CORPUS_BASE=/$SC_PREFIX \\"
+say "    VITE_AG1_CORPUS_BASE=/$AG1_PREFIX \\"
 say "    pnpm --filter @living-models/ag2-browser build"
 say "  aws s3 sync apps/ag2-browser/dist/ s3://$BUCKET/ --delete \\"
-say "    --exclude '.*' --exclude 'human_GRCh38/*' --exclude 'mouse_mm10/*' --exclude 'sc/*'"
+say "    --exclude '.*' --exclude 'human_GRCh38/*' --exclude 'mouse_mm10/*' --exclude 'sc/*' \\"
+say "    --exclude 'ag1/*'"
 say "(the excludes keep tracks staged in public/ for local work out of the deploy;"
 say " the distribution serves those from the corpus, not from the app's bucket."
 say " one exclude per staged directory - check du -sh dist/ before syncing, since"
