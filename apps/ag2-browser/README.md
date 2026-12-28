@@ -11,7 +11,7 @@ holds all of them:
 | ---------- | --------------- | -----: | ------ | ----------------------------------------------- |
 | `bulk`     | `bulk/v1.0`     | 13,317 | figwig | Bulk assays, two assemblies, eight modalities   |
 | `sc`       | `sc/v0`         |  1,063 | figwig | Single-cell pseudobulk ATAC, human, 14 datasets |
-| `ag1`      | `ag1/v1/tracks` |    557 | bigWig | AlphaGenome 1's DNase and ATAC, rebuilt         |
+| `ag1`      | `ag1/v1/tracks` |  1,291 | bigWig | AlphaGenome 1's DNase, ATAC and CAGE, rebuilt   |
 
 They differ in more than content, and a `collection` facet carries the
 difference: `bulk` publishes one manifest and names files after the track id,
@@ -29,24 +29,54 @@ at lag 0 against its corpus track, and no difference exceeds bfloat16 rounding.
 It is here to be compared against the corpus, so three things are arranged to
 make the comparison honest:
 
-- **The labels are the corpus's.** AG1 names a file for its column index and an
-  ontology slug; the manifest's `ag2_track` says which corpus track each was
-  matched to, and that track's biosample label is what the facet carries. So
-  `blood T-cell · DNase-seq` finds both, and the AG1 one is marked `[AG1]`.
+- **The labels are the corpus's where the corpus has one.** AG1 names a file
+  for its column index and an ontology slug; the manifest's `corpus_filename`
+  says which corpus track each was matched to, and that track's biosample label
+  is what the facet carries. So `blood T-cell · DNase-seq` finds both, and the
+  AG1 one is marked `[AG1]`.
 - **The ids are ours.** `ag1.human.dnase.col0000`, from AG1's column index. A
   corpus track id would collide with the corpus row of the same name, and a
   shared link names tracks by id.
 - **The scale is shared.** An AG1 track joins the y-range group its assay
   names, so a difference on screen is a difference in the data.
 
-Three mouse ATAC columns match no corpus track at all - different ENCODE
-experiments, not failures - and keep AG1's own slug as their label.
+451 of the 1,291 match no corpus track and carry the manifest's own Table 2
+label instead - `T-cell` where the corpus writes `blood T-cell`. That is a
+match the manifest declines rather than one it fails: a corpus condition like
+`UBERON:0000178_CL:0000084` names two ontology terms where AG1 names one, and
+two such files would both claim the same column, so neither is asserted. The
+earlier manifest did assert 101 of them, which is why those labels changed.
+Resist the temptation to fill the gap by picking the single corpus candidate
+that happens to exist - for `B cell` that is `spleen B cell`, a tissue the AG1
+column does not claim.
+
+**Three of AG1's six bundles are here.** The manifest covers all 5,120
+published objects; the builder carries DNase, ATAC and CAGE and excludes the
+rest by name, so `pnpm catalog` prints what it left out rather than silently
+omitting it. RNA-seq is simply not done yet. The two ChIP bundles need the UI
+to say something first: their `bin_size` is 128 and their `reconstruction` is
+`phase_averaged_estimate`, roughly 256 bp of triangular smoothing, because
+AlphaGenome stores ChIP pre-binned on grids its records do not share. They are
+sound to browse - r 0.972-0.9999 against 1 bp references - and wrong to read as
+base resolution beside a corpus track that is.
+
+**CAGE is the first stranded AG1 bundle.** Its 734 files are one per strand per
+column - human 0-272 plus, 273-545 minus - and the strand in the name is
+checked against the manifest's own `strand` on every build, because the corpus
+carries 38 tracks whose bigWig strands were swapped and this is the first place
+that fault could recur here. The two were also read directly: the plus files
+carry the GAPDH promoter and not ACTB's, the minus files the reverse.
 
 **AG1 covers 92% of GRCh38 and none of chrY.** A bigWig stores no zeros, so
 absence means "zero" inside a window and "not covered" outside one, and nothing
 in the file distinguishes them; the browser fills with zero, which is right
 where AG1 has windows and wrong where it does not. `ag1/v1/windows/<genome>.bed`
 is the window set, which nothing here reads yet.
+
+A corpus match means the same channel, not the same source file. The manifest's
+`file_accessions` is the check, and for ChIP it matters: 79 `CHIP_TF` and 17
+`CHIP_HISTONE` tracks cite a different ENCODE file from their corpus
+counterpart. None of the three bundles carried here is affected.
 
 Single-cell RNA exists in `sc/v0` - 4,204 rows - but has no figwig files, only
 `h5ad`, so it is not in the catalog. When those are written the builder picks
@@ -65,8 +95,8 @@ for ds in $(aws s3 ls s3://lm-seoul-ag2-corpus/sc/v0/ | awk '$2 ~ /\/$/ {print $
   aws s3 cp "s3://lm-seoul-ag2-corpus/sc/v0/${ds}tracks.tsv" \
     "tools/sc-manifest/${ds%/}.tsv"
 done
-aws s3 cp s3://lm-seoul-ag2-corpus/ag1/v1/manifest.tsv \
-  tools/ag1-manifest/manifest.tsv
+aws s3 cp s3://lm-seoul-ag2-corpus/ag1/v1/manifest/ag1_tracks_manifest.tsv \
+  tools/ag1-manifest/ag1_tracks_manifest.tsv
 pnpm --filter @living-models/ag2-browser catalog
 ```
 
@@ -74,7 +104,7 @@ The extra inputs are optional - `--sc` and `--ag1` left off build the bulk
 corpus alone, and every consumer still works because the collection facet then
 has one value.
 
-That writes `public/catalog.json`: 14,324 tracks, 1.8 MB raw and **175 KB
+That writes `public/catalog.json`: 15,671 tracks, 2.1 MB raw and **203 KB
 gzipped**, holding the facets to select on and enough to address each file.
 `public/` is gitignored, so the catalog is data served beside the corpus, not
 part of the bundle — the same rule the other apps follow.

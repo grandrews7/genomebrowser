@@ -11,7 +11,8 @@
  * differ in more than content: `bulk/v1.0` publishes one manifest for
  * everything and names files after the track id, `sc/v0` publishes a table per
  * dataset and names files after the columns, and `ag1/v1` keeps AlphaGenome 1's
- * own filenames and holds bigWigs rather than figwigs. A `collection` facet
+ * own filenames, holds bigWigs rather than figwigs, and publishes more bundles
+ * than this browser yet offers. A `collection` facet
  * says which a track came from, and it selects the path rule, the file format
  * and the origin the app reads from - they are served by separate CloudFront
  * behaviours.
@@ -23,10 +24,10 @@
  *     aws s3 cp "s3://lm-seoul-ag2-corpus/sc/v0/${ds}tracks.tsv" \
  *       "tools/sc-manifest/${ds%/}.tsv"
  *   done
- *   aws s3 cp s3://lm-seoul-ag2-corpus/ag1/v1/manifest.tsv \
- *     tools/ag1-manifest/manifest.tsv
+ *   aws s3 cp s3://lm-seoul-ag2-corpus/ag1/v1/manifest/ag1_tracks_manifest.tsv \
+ *     tools/ag1-manifest/ag1_tracks_manifest.tsv
  *   node tools/build-catalog.mjs tools/manifest/tracks.tsv \
- *     --sc tools/sc-manifest --ag1 tools/ag1-manifest/manifest.tsv \
+ *     --sc tools/sc-manifest --ag1 tools/ag1-manifest/ag1_tracks_manifest.tsv \
  *     -o public/catalog.json
  *
  * The single-cell and AG1 inputs are optional: left off, the catalog is the
@@ -122,9 +123,11 @@ function excludeReason(row) {
   // rest are extra cell sets and QC-failed ones, all of them real tracks worth
   // looking at. The picker offers the facet; nothing is dropped here.
   if (row.collection === "sc") return undefined;
-  // AG1's manifest is the published bundle in full - there is no "kept" column
-  // to read, and nothing in it is superseded. Every row is a track.
-  if (row.collection === "ag1") return undefined;
+  // AG1's manifest is the published release in full, one row per object, with
+  // no "kept" column to read and nothing superseded. What it does hold is
+  // bundles this browser has not taken on yet, and those are excluded by name
+  // so the count is printed rather than silently absent.
+  if (row.collection === "ag1") return row.ag1_exclude || undefined;
   if ((row.keep_for_fixed_reproduction ?? "").trim() === "Y") return undefined;
   if (isDerivedMethylationLayer(row)) return undefined;
   // A track known to be wrong is kept, not dropped. Excluding it leaves the
@@ -186,81 +189,150 @@ function singleCellPath(row) {
  *
  * Unlike the other two collections this one is not the corpus's own table: it
  * describes a reconstruction of AG1's published training arrays, rebuilt as
- * bigWigs, and its columns are AG1's rather than AG2's. The translation is
- * mechanical, and three decisions in it are worth stating.
+ * bigWigs, and its columns are AG1's rather than AG2's. The manifest is one
+ * row per published object - the filenames were listed from the bucket rather
+ * than reconstructed - so a row here is a file that exists. The translation is
+ * mechanical, and four decisions in it are worth stating.
  *
- * **The id is ours, not AG1's.** AG1 names a file for its column index and
- * ontology; the corpus names a track for its biosample and assay. Neither
- * belongs to the other, and the manifest's `ag2_track` correspondence is
- * *derived* - its own README says encoding it in a name "would assert a match
- * that in three cases does not hold". So the id is built from the column
- * index, which the README calls the unambiguous key back to the public
- * release. It also cannot collide with a corpus track id, which matters
+ * **The id is ours, not AG1's.** AG1 names a file for its column index and a
+ * slug of its ontology; the corpus names a track for its biosample and assay.
+ * Neither belongs to the other, and the manifest's own README says the slug is
+ * "readable but not joinable". So the id is built from `column`, AlphaGenome's
+ * track index within the bundle, which is the unambiguous key back to the
+ * public release. It also cannot collide with a corpus track id, which matters
  * because a shared link names tracks by id and a collision would silently
  * resolve to whichever row was indexed last.
  *
- * **The file path is stored, not derived.** AG1's filenames carry a slug of
- * the ontology and biosample that no rule here reproduces, so all 557 are
- * overrides. That is the honest shape: there is no rule to find an exception
- * to.
+ * **The file path is stored, not derived.** AG1's filenames carry a slug that
+ * no rule here reproduces, so every row is an override. That is the honest
+ * shape: there is no rule to find an exception to.
  *
- * **The labels come from the corpus track it pairs with.** AG1 writes a
- * biosample as a filename slug - `T-cell` - where the corpus writes what it
- * is: `blood T-cell`. Un-slugging is not a rule that works: turning every
- * hyphen into a space makes `3T3-L1` into `3T3 L1` and
- * `CD8-positive naive resting alpha-beta T cell` into something the corpus
- * does not call anything, so the two collections would stop meeting in a
- * facet - 99 of 452 names missed that way. The manifest's `ag2_track` names
- * the paired corpus track outright, so its label is used, and the slug is the
- * fallback for the three mouse ATAC columns that pair with nothing.
+ * **The label is the corpus's where the corpus has one.** The manifest names a
+ * biosample as Table 2 does - `T-cell` - where the corpus names the tissue too:
+ * `blood T-cell`. Taking the manifest's text for every row would rename 101 of
+ * the tracks already published here and introduce 80 names the corpus does not
+ * use, so the two collections would stop meeting in a facet. `corpus_filename`
+ * names the paired corpus track outright, so its label is used, and the
+ * manifest's own `biosample_name` is the fallback where nothing pairs. That
+ * fallback is sound in a way the filename slug was not: all 350 unpaired CAGE
+ * names are already in the corpus's vocabulary, where un-slugging would have
+ * made `3T3-L1` into `3T3 L1`.
  *
- * That makes the facet value an assertion of a *derived* pairing, which is why
- * the ontology is checked rather than taken on trust: AG1's `ontology` and the
- * corpus's `condition` are written identically, so they can be compared, and a
- * disagreement is counted and reported rather than quietly dissolved into a
- * label.
+ * **Bundles are carried one at a time.** The manifest covers all six of AG1's,
+ * 5,120 objects; this browser serves the three whose metadata it can present
+ * honestly. The ChIP bundles are held back for a reason that is theirs rather
+ * than ours: `bin_size` is 128 and `reconstruction` is
+ * `phase_averaged_estimate`, about 256 bp of smoothing, so a track drawn
+ * beside a 1 bp corpus track would misrepresent itself until the browser says
+ * so. The rest are excluded by name and counted, not dropped quietly.
  */
-const AG1_ASSAYS = { dnase: "DNase-seq", atac: "ATAC-seq" };
 
-/** The corpus track id inside an `ag2_track` path, or "" where there is none. */
-function ag1PairedTrackId(ag2Track) {
-  const file = (ag2Track ?? "").split("/").pop() ?? "";
+/**
+ * The bundles this browser carries, by the manifest's `bundle`.
+ *
+ * `assay_dir`, `assay_title` and `modality` all come from the manifest rather
+ * than from a table here: `assay_dir` is already the corpus's modality
+ * vocabulary (`cage`, `dnase`, `tf_chip`) and `assay_title` already its assay
+ * vocabulary (`hCAGE`, `DNase-seq`), verified against all 738 corpus CAGE rows.
+ * So adding a bundle is one entry, and nothing else.
+ */
+const AG1_BUNDLES = new Set(["DNASE", "ATAC", "CAGE"]);
+
+/** Why a row is here but not offered, keyed by the bundle it belongs to. */
+const AG1_BUNDLE_HELD_BACK = {
+  CHIP_HISTONE: "ag1_chip_128bp_estimate",
+  CHIP_TF: "ag1_chip_128bp_estimate",
+  RNA_SEQ: "ag1_bundle_not_yet_added",
+};
+
+/** The corpus track id inside a `corpus_filename`, or "" where there is none. */
+function ag1PairedTrackId(corpusFilename) {
+  const file = (corpusFilename ?? "").split("/").pop() ?? "";
   return file.replace(/\.(bw|fw)$/, "");
 }
 
+/**
+ * Whether AG1's ontology term is consistent with the corpus's condition.
+ *
+ * A corpus `condition` is a `_`-joined set of terms and AG1's is a single one:
+ * `UBERON:0000178_CL:0000767` against `CL:0000767`. So consistency is
+ * containment rather than equality, which still catches a pairing that names a
+ * different cell type while letting the coarser spelling through. The
+ * manifest's own matching refuses to reduce a composite to one of its terms,
+ * which is why 350 of the 734 CAGE rows pair with nothing rather than wrongly.
+ */
+function ag1OntologyAgrees(ontology, condition) {
+  if (ontology === "" || condition === "") return true;
+  const corpusTerms = new Set(condition.split("_"));
+  return ontology.split("_").every((term) => corpusTerms.has(term));
+}
+
+/**
+ * The strand an AG1 filename ends in, written as the manifest writes it.
+ *
+ * Checked against the manifest's own `strand` rather than trusted from either
+ * side alone. The corpus carries 38 tracks whose bigWig strands were swapped,
+ * and CAGE is the first AG1 bundle where that class of fault is possible at
+ * all; a name and a column that disagree is the cheapest sign of it. The plus
+ * and minus files were also read at the GAPDH and ACTB promoters before this
+ * was written, and carry the signal their names claim.
+ */
+const AG1_STRANDS = { plus: "+", minus: "-", unstranded: "." };
+
 function ag1Rows(path, corpusByTrackId, mismatches) {
   return parseTsv(readFileSync(path, "utf8")).map((row) => {
-    const modality = (row.assay ?? "").toLowerCase();
-    const assay = AG1_ASSAYS[modality];
-    if (assay === undefined) {
-      throw new Error(
-        `AG1 manifest has an unknown assay "${row.assay}" at column ${row.ag1_column}`,
-      );
+    const file = row.ag1_filename;
+    const held = AG1_BUNDLE_HELD_BACK[row.bundle];
+    if (!AG1_BUNDLES.has(row.bundle)) {
+      if (held === undefined) {
+        throw new Error(`AG1 manifest has an unknown bundle "${row.bundle}" at ${file}`);
+      }
+      return { collection: "ag1", ag1_exclude: held };
     }
-    const column = String(row.ag1_column ?? "").padStart(4, "0");
-    const pairedId = ag1PairedTrackId(row.ag2_track);
-    const paired = corpusByTrackId.get(pairedId);
-    if (paired !== undefined && paired.condition !== row.ontology) {
-      mismatches.push(`${row.file}: AG1 ${row.ontology} vs corpus ${paired.condition}`);
+    // The id is built from the manifest's column and the file is taken from
+    // its own cell, so a manifest numbering its rows differently from the
+    // files it lists would quietly give a track somebody else's signal. Both
+    // state the column, and the name states the strand; they are made to agree.
+    const named = /_col(\d+)_/.exec(file)?.[1];
+    if (named === undefined || Number(named) !== Number(row.column)) {
+      throw new Error(`AG1 row ${row.column} lists "${file}", named for another column`);
+    }
+    const namedStrand = AG1_STRANDS[file.replace(/\.bw$/, "").split("_").pop() ?? ""];
+    if (namedStrand === undefined || namedStrand !== row.strand) {
+      throw new Error(`AG1 file "${file}" is not named for strand "${row.strand}"`);
+    }
+    const paired = corpusByTrackId.get(ag1PairedTrackId(row.corpus_filename));
+    if (paired !== undefined) {
+      if (!ag1OntologyAgrees(row.ontology_curie, paired.condition)) {
+        mismatches.push(`${file}: AG1 ${row.ontology_curie} vs corpus ${paired.condition}`);
+      } else if (paired.assay !== row.assay_title || paired.strand !== row.strand) {
+        mismatches.push(
+          `${file}: AG1 ${row.assay_title} ${row.strand} vs corpus ${paired.assay} ${paired.strand}`,
+        );
+      }
     }
     return {
       collection: "ag1",
-      track_id: `ag1.${row.organism}.${modality}.col${column}`,
+      track_id: `ag1.${row.organism}.${row.assay_dir}.col${String(row.column).padStart(4, "0")}`,
       organism: row.organism,
-      modality,
-      assay,
-      biosample_name: paired?.biosample_name || (row.biosample ?? "").replace(/-/g, " "),
-      condition: row.ontology ?? "",
-      endedness: row.endedness ?? "",
+      modality: row.assay_dir,
+      assay: row.assay_title,
+      biosample_name: paired?.biosample_name || row.biosample_name,
+      condition: row.ontology_curie,
+      // Taken verbatim, including the blank AG1 writes for CAGE. Filling it in
+      // from the pair would make 384 of the 734 answer an endedness filter and
+      // 350 indistinguishable ones vanish from it, which reads as a bug rather
+      // than as the absence of a recorded fact.
+      endedness: row.endedness,
+      strand: row.strand,
       dataset: "alphagenome1",
       pipeline: "alphagenome",
       layer: "",
-      strand: "",
-      nonzero_bases: row.nonzero_bases ?? "",
+      nonzero_bases: "",
       // Relative to the organism's directory, like every other collection: the
-      // bundle is `tracks/<genome>/<assay>/<file>` and the genome directory is
-      // added by `trackPath`.
-      ag1_file: `${modality}/${row.file}`,
+      // bundle is `tracks/<genome>/<assay_dir>/<file>` and the genome directory
+      // is added by `trackPath`.
+      ag1_file: `${row.assay_dir}/${file}`,
     };
   });
 }
